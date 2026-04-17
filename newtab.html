@@ -8,9 +8,12 @@
 </head>
 <body>
 <div id="timezones"></div>
-<div id="search_bar"><input id="search_input" type="text" placeholder="Search bookmarks..." /><a id="search_close" title="Close">&times;</a></div>
-<div id="main">
+<div id="search_bar">
+	<input id="search_input" type="text" placeholder="Search links..." />
+	<a id="search_close" title="Close">&times;</a>
 </div>
+<div id="main"></div>
+
 <a id="options_button" title="Options" tabindex="0"></a>
 <div id="options">
 	<a id="options_close_button" title="Close" tabindex="0">&times;</a>
@@ -22,30 +25,18 @@
 	</ul>
 	<div class="section current">
 	<fieldset>
-		<legend>Settings</legend>
+		<legend>Behavior</legend>
 		<label><span>Open links in</span><select id="options_newtab">
 			<option value="0">Current tab</option>
 			<option value="1">New tab</option>
 			<option value="2">New tab (background)</option>
 		</select></label>
-		<label><span>Lock columns</span><input id="options_lock" type="checkbox"/></label>
-		<label><span>Remember open folders</span><input id="options_remember_open" type="checkbox"/></label>
-		<label><span>Auto-close folders</span><input id="options_auto_close" type="checkbox"/></label>
-		<label><span>Show top-level folders</span><input id="options_show_root" type="checkbox"/></label>
 		<label><span>Hide options button</span><input id="options_hide_options" type="checkbox"/></label>
+		<label><span>Search bar (<kbd>/</kbd>)</span><input id="options_show_search" type="checkbox"/></label>
 	</fieldset>
 	<fieldset>
 		<legend>Content</legend>
-		<label><span>Apps</span><input id="options_show_apps" type="checkbox"/></label>
-		<div id="options_show_bookmarks"></div>
-		<label><span>Most visited</span><input id="options_show_top" type="checkbox"/></label>
-		<label class="subopt"><span>Number of items</span><input id="options_number_top" type="number" min="1" max="10"/></label>
-		<label><span>Recent bookmarks</span><input id="options_show_recent" type="checkbox"/></label>
-		<label class="subopt"><span>Number of items</span><input id="options_number_recent" type="number" min="1" max="1000"/></label>
-		<label><span>Recently closed</span><input id="options_show_closed" type="checkbox"/></label>
-		<label class="subopt"><span>Number of items</span><input id="options_number_closed" type="number" min="1" max="25"/></label>
-		<label><span>Other devices</span><input id="options_show_devices" type="checkbox"/></label>
-		<label><span>Search bar (<kbd>/</kbd>)</span><input id="options_show_search" type="checkbox"/></label>
+		<label><span>Most visited items</span><input id="options_number_top" type="number" min="1" max="24"/></label>
 	</fieldset>
 	<fieldset>
 		<legend>Timezones</legend>
@@ -69,7 +60,7 @@
 	<fieldset>
 		<legend>Font</legend>
 		<label><span>Font</span><input id="options_font" type="text"/></label>
-		<label><span>Size</span><input id="options_font_size" type="number" min="6" max="100"/></label>
+		<label><span>Size</span><input id="options_font_size" type="number" min="10" max="24"/></label>
 		<label><span>Weight</span><select id="options_font_weight">
 			<option value="100">Thin</option>
 			<option value="200">Extra Light</option>
@@ -93,7 +84,6 @@
 	</fieldset>
 	<fieldset>
 		<legend>Layout</legend>
-		<label><span>Item spacing</span><input id="options_spacing" type="range" min="0" max="2" step="0.001"/></label>
 		<label><span>Top margin</span><input id="options_v_margin" type="range" min="0" max="2" step="0.001"/></label>
 		<label><span>Column width</span><input id="options_width" type="range" min="0" max="2" step="0.001"/></label>
 		<label><span>Align</span><input id="options_h_pos" type="range" min="0" max="2" step="0.001"/></label>
@@ -103,11 +93,7 @@
 		<legend>Highlight</legend>
 		<label><span>Shadow size</span><input id="options_shadow_blur" type="range" min="0" max="2" step="0.001"/></label>
 		<label><span>Corner roundness</span><input id="options_highlight_round" type="range" min="0" max="2" step="0.001"/></label>
-	</fieldset>
-	<fieldset>
-		<legend>Animation</legend>
-		<label><span>Highlight fade time</span><input id="options_fade" type="range" min="0" max="2" step="0.001"/></label>
-		<label><span>Folder open time</span><input id="options_slide" type="range" min="0" max="2" step="0.001"/></label>
+		<label><span>Fade time</span><input id="options_fade" type="range" min="0" max="2" step="0.001"/></label>
 	</fieldset>
 	<fieldset>
 		<legend>Background image</legend>
