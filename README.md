@@ -3,6 +3,8 @@ World Clock New tab
 
 A focused Chrome new tab extension built around three things:
 
+This project was initially inspired by Humble New Tab.
+
 - world clock cards for quick timezone comparison
 - pinned links that sync across Chrome
 - most visited sites plus bookmark search for quick launch
