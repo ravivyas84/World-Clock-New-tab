@@ -1,17 +1,19 @@
 {
-	"name": "Humble New Tab Page",
-	"short_name": "HNTP",
-	"version": "1.27.0",
+	"name": "World Clock New tab",
+	"short_name": "World Clock",
+	"version": "1.28.0",
 	"minimum_chrome_version": "104",
 	"manifest_version": 3,
-	"description": "Redesigned new tab page featuring pinned links, most visited sites, and timezone-aware planning in a custom layout.",
+	"description": "World clock cards, pinned links, most visited sites, and bookmark search in a focused new tab layout.",
 	"icons": {
 		"128": "icons/icon_128.png",
 		"48": "icons/icon_48.png",
 		"16": "icons/icon_16.png"
 	},
 	"permissions": [
+		"bookmarks",
 		"favicon",
+		"storage",
 		"topSites",
 		"tabs",
 		"fontSettings"

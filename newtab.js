@@ -1,20 +1,27 @@
 'use strict';
 
 var PINNED_STORAGE_KEY = 'pinned.links';
+var SYNC_PINNED_KEY = 'pinnedLinks';
 var FAVICON_CACHE_KEY = 'favicon_cache';
 var FAVICON_CACHE_MAX = 200;
+var BOOKMARK_SEARCH_LIMIT = 24;
 
 var pinnedFormVisible = false;
 var searchVisible = false;
 var settingsInitialized = false;
+var bookmarkSearchQuery = '';
 
 var faviconCache = {};
 var styles = {};
 var theme = {};
+var syncReady = false;
+var syncedState = {
+	pinnedLinks: []
+};
 
 var tzOffsetMinutes = 0;
 var tzInterval = null;
-var tzData = [];
+var tzCards = [];
 
 var config = {
 	font: 'Sans-serif',
@@ -42,7 +49,7 @@ var config = {
 	newtab: 0,
 	css: '',
 	number_top: 10,
-	show_timezones: 0,
+	show_timezones: 1,
 	tz_home: '1',
 	tz_1: 'America/New_York',
 	tz_label_1: 'New York',
@@ -610,6 +617,119 @@ function showOptions(show) {
 	}
 }
 
+function canUseSyncStorage() {
+	return !!(chrome.storage && chrome.storage.sync);
+}
+
+function sanitizePinnedLinks(entries) {
+	if (!Array.isArray(entries))
+		return [];
+
+	var seen = {};
+	var normalized = [];
+	for (var i = 0; i < entries.length; i++) {
+		var link = sanitizePinnedLink(entries[i]);
+		if (link && !seen[link.url]) {
+			seen[link.url] = true;
+			normalized.push(link);
+		}
+	}
+	return normalized;
+}
+
+function loadPinnedLinksFromLocalStorage() {
+	var links = [];
+	try {
+		var raw = localStorage.getItem(PINNED_STORAGE_KEY);
+		if (raw)
+			links = JSON.parse(raw);
+	} catch (e) {
+		links = [];
+	}
+	return sanitizePinnedLinks(links);
+}
+
+function persistSyncedState(callback) {
+	localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(syncedState.pinnedLinks));
+
+	if (!canUseSyncStorage()) {
+		if (callback)
+			callback();
+		return;
+	}
+
+	var payload = {};
+	payload[SYNC_PINNED_KEY] = syncedState.pinnedLinks;
+	chrome.storage.sync.set(payload, function() {
+		if (callback)
+			callback();
+	});
+}
+
+function loadSyncedState(callback) {
+	syncedState.pinnedLinks = loadPinnedLinksFromLocalStorage();
+
+	if (!canUseSyncStorage()) {
+		syncReady = true;
+		if (callback)
+			callback();
+		return;
+	}
+
+	var defaults = {};
+	defaults[SYNC_PINNED_KEY] = null;
+
+	chrome.storage.sync.get(defaults, function(result) {
+		var syncedPinnedLinks = sanitizePinnedLinks(result[SYNC_PINNED_KEY]);
+
+		if (syncedPinnedLinks.length) {
+			syncedState.pinnedLinks = syncedPinnedLinks;
+			localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(syncedPinnedLinks));
+		} else if (syncedState.pinnedLinks.length) {
+			persistSyncedState();
+		}
+
+		syncReady = true;
+		if (callback)
+			callback();
+	});
+}
+
+function initSyncListeners() {
+	if (!(chrome.storage && chrome.storage.onChanged))
+		return;
+
+	chrome.storage.onChanged.addListener(function(changes, areaName) {
+		if (areaName !== 'sync')
+			return;
+
+		var shouldRender = false;
+		if (changes[SYNC_PINNED_KEY]) {
+			syncedState.pinnedLinks = sanitizePinnedLinks(changes[SYNC_PINNED_KEY].newValue);
+			shouldRender = true;
+		}
+		if (shouldRender && syncReady)
+			renderMain();
+	});
+}
+
+function initBookmarkListeners() {
+	if (!chrome.bookmarks)
+		return;
+
+	var rerender = function() {
+		if (syncReady)
+			renderMain();
+	};
+
+	chrome.bookmarks.onCreated.addListener(rerender);
+	chrome.bookmarks.onRemoved.addListener(rerender);
+	chrome.bookmarks.onChanged.addListener(rerender);
+	chrome.bookmarks.onMoved.addListener(rerender);
+	if (chrome.bookmarks.onImportEnded)
+		chrome.bookmarks.onImportEnded.addListener(rerender);
+}
+
 function normalizeUrl(value) {
 	value = (value || '').trim();
 	if (!value)
@@ -657,36 +777,12 @@ function sanitizePinnedLink(entry) {
 }
 
 function loadPinnedLinks() {
-	var links = [];
-	try {
-		var raw = localStorage.getItem(PINNED_STORAGE_KEY);
-		if (raw)
-			links = JSON.parse(raw);
-	} catch (e) {
-		links = [];
-	}
-
-	if (!Array.isArray(links))
-		links = [];
-
-	var seen = {};
-	var normalized = [];
-	for (var i = 0; i < links.length; i++) {
-		var link = sanitizePinnedLink(links[i]);
-		if (link && !seen[link.url]) {
-			seen[link.url] = true;
-			normalized.push(link);
-		}
-	}
-
-	if (JSON.stringify(normalized) !== JSON.stringify(links))
-		savePinnedLinks(normalized);
-
-	return normalized;
+	return syncedState.pinnedLinks.slice(0);
 }
 
 function savePinnedLinks(links) {
-	localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(links));
+	syncedState.pinnedLinks = sanitizePinnedLinks(links);
+	persistSyncedState();
 }
 
 function addPinnedLink(title, url) {
@@ -997,6 +1093,93 @@ function renderTopCard(links) {
 	return card;
 }
 
+function bookmarkNodeTitle(node) {
+	if (node.title)
+		return node.title;
+	if (node.url)
+		return titleFromUrl(node.url);
+	return 'Untitled bookmark';
+}
+
+function buildBookmarkSearchInput(resultsWrap, metaEl) {
+	var wrap = document.createElement('div');
+	wrap.className = 'bookmark-search-panel';
+
+	var input = document.createElement('input');
+	input.type = 'search';
+	input.className = 'bookmark-search-input';
+	input.placeholder = 'Search bookmarks...';
+	input.value = bookmarkSearchQuery;
+	input.setAttribute('aria-label', 'Search bookmarks');
+	wrap.appendChild(input);
+
+	input.addEventListener('input', function() {
+		bookmarkSearchQuery = input.value;
+		metaEl.textContent = bookmarkSearchQuery.trim() ?
+			'Search results from your Chrome bookmarks.' :
+			'Type to search your Chrome bookmarks.';
+		renderBookmarkSearchResults(resultsWrap, bookmarkSearchQuery);
+	});
+
+	return wrap;
+}
+
+function renderBookmarkSearchResults(target, query) {
+	target.innerHTML = '';
+	query = (query || '').trim();
+	target.setAttribute('data-query', query);
+
+	if (!query) {
+		target.appendChild(buildEmptyState('Search your bookmarks to start.'));
+		return;
+	}
+
+	if (!chrome.bookmarks) {
+		target.appendChild(buildEmptyState('Bookmarks search is unavailable.'));
+		return;
+	}
+
+	target.appendChild(buildEmptyState('Searching...'));
+	chrome.bookmarks.search(query, function(results) {
+		if (target.getAttribute('data-query') !== query)
+			return;
+
+		target.innerHTML = '';
+		var list = document.createElement('div');
+		list.className = 'list';
+		var count = 0;
+		for (var i = 0; i < results.length; i++) {
+			if (!results[i].url)
+				continue;
+			list.appendChild(buildLinkItem({
+				title: bookmarkNodeTitle(results[i]),
+				url: results[i].url
+			}, 'top'));
+			count++;
+			if (count >= BOOKMARK_SEARCH_LIMIT)
+				break;
+		}
+
+		if (!count)
+			target.appendChild(buildEmptyState('No bookmark matches for "' + query + '".'));
+		else
+			target.appendChild(list);
+	});
+}
+
+function renderBookmarksCard() {
+	var card = buildCard(
+		'Bookmarks',
+		bookmarkSearchQuery.trim() ? 'Search results from your Chrome bookmarks.' : 'Type to search your Chrome bookmarks.'
+	);
+	var resultsWrap = document.createElement('div');
+	resultsWrap.className = 'bookmark-search-results';
+	card.appendChild(buildBookmarkSearchInput(resultsWrap, card.querySelector('.column-meta')));
+	card.appendChild(resultsWrap);
+	renderBookmarkSearchResults(resultsWrap, bookmarkSearchQuery);
+	return card;
+}
+
 function applySearchFilter(query) {
 	query = (query || '').toLowerCase().trim();
 	var items = document.querySelectorAll('.link-item');
@@ -1013,6 +1196,7 @@ function renderMain() {
 	var pinnedLinks = loadPinnedLinks();
 	main.appendChild(renderPinnedCard(pinnedLinks));
 	main.appendChild(renderTopCard([]));
+	main.appendChild(renderBookmarksCard());
 
 	getTopSites(function(topLinks) {
 		if (main.childNodes.length > 1)
@@ -1085,66 +1269,63 @@ function addAriaAttributes() {
 	}
 }
 
-function getTimeInTimezone(tz, offsetMinutes) {
+function tzGetFullInfo(tz, offsetMinutes) {
 	var now = new Date();
 	now.setMinutes(now.getMinutes() + offsetMinutes);
 	try {
-		var formatter = new Intl.DateTimeFormat('en-US', {
-			timeZone: tz,
-			hour: 'numeric',
-			minute: '2-digit',
-			hour12: true
-		});
-		var dayFormatter = new Intl.DateTimeFormat('en-US', {
-			timeZone: tz,
-			weekday: 'short'
-		});
-		return {
-			time: formatter.format(now),
-			day: dayFormatter.format(now),
-			minutes: getMinutesInTimezone(tz, now)
-		};
-	} catch (e) {
-		return { time: '\u2014', day: '', minutes: 0 };
-	}
-}
-
-function getMinutesInTimezone(tz, date) {
-	try {
-		var parts = new Intl.DateTimeFormat('en-US', {
+		var parts24 = new Intl.DateTimeFormat('en-US', {
 			timeZone: tz,
 			hour: 'numeric',
 			minute: 'numeric',
+			second: 'numeric',
 			hour12: false
-		}).formatToParts(date);
+		}).formatToParts(now);
 		var h = 0;
 		var m = 0;
-		for (var i = 0; i < parts.length; i++) {
-			if (parts[i].type === 'hour')
-				h = parseInt(parts[i].value, 10);
-			if (parts[i].type === 'minute')
-				m = parseInt(parts[i].value, 10);
+		var s = 0;
+		for (var i = 0; i < parts24.length; i++) {
+			if (parts24[i].type === 'hour') h = parseInt(parts24[i].value, 10);
+			if (parts24[i].type === 'minute') m = parseInt(parts24[i].value, 10);
+			if (parts24[i].type === 'second') s = parseInt(parts24[i].value, 10);
 		}
-		if (h === 24)
-			h = 0;
-		return h * 60 + m;
+		if (h === 24) h = 0;
+
+		var dayFmt = new Intl.DateTimeFormat('en-US', {
+			timeZone: tz,
+			weekday: 'long',
+			month: 'short',
+			day: 'numeric'
+		});
+
+		var utcOffsetMin = tzGetUtcOffset(tz, now);
+		var sign = utcOffsetMin >= 0 ? '+' : '-';
+		var absOff = Math.abs(utcOffsetMin);
+		var offH = Math.floor(absOff / 60);
+		var offM = absOff % 60;
+		var utcStr = 'UTC ' + sign + offH + (offM ? ':' + (offM < 10 ? '0' : '') + offM : '');
+
+		var isDay = h >= 6 && h < 18;
+		var period = isDay ? 'Day' : 'Night';
+		var periodEmoji = isDay ? '\u2600\uFE0F' : '\uD83C\uDF19';
+
+		var pad = function(n) {
+			return n < 10 ? '0' + n : '' + n;
+		};
+
+		return {
+			time: pad(h) + ':' + pad(m) + ':' + pad(s),
+			date: dayFmt.format(now),
+			utc: utcStr,
+			period: period,
+			periodEmoji: periodEmoji,
+			isDay: isDay
+		};
 	} catch (e) {
-		return 0;
+		return { time: '--:--:--', date: '', utc: '', period: '', periodEmoji: '', isDay: true };
 	}
 }
 
-function formatHourLabel(h) {
-	h = ((h % 24) + 24) % 24;
-	if (h === 0)
-		return '12a';
-	if (h === 12)
-		return '12p';
-	if (h < 12)
-		return h + 'a';
-	return (h - 12) + 'p';
-}
-
-function getUtcOffset(tz, date) {
+function tzGetUtcOffset(tz, date) {
 	try {
 		var parts = new Intl.DateTimeFormat('en-US', {
 			timeZone: tz,
@@ -1169,49 +1350,54 @@ function getUtcOffset(tz, date) {
 		}
 		if (h === 24)
 			h = 0;
-		var localMinutes = ((Y * 400 + M * 32 + D) * 1440) + h * 60 + m;
-		var utcMinutes = ((date.getUTCFullYear() * 400 + (date.getUTCMonth() + 1) * 32 + date.getUTCDate()) * 1440) +
-			date.getUTCHours() * 60 +
-			date.getUTCMinutes();
-		return localMinutes - utcMinutes;
+		var local = ((Y * 400 + M * 32 + D) * 1440) + h * 60 + m;
+		var uH = date.getUTCHours();
+		var uM = date.getUTCMinutes();
+		var uY = date.getUTCFullYear();
+		var uMo = date.getUTCMonth() + 1;
+		var uD = date.getUTCDate();
+		var utc = ((uY * 400 + uMo * 32 + uD) * 1440) + uH * 60 + uM;
+		return local - utc;
 	} catch (e) {
 		return 0;
 	}
 }
 
-function updateTicks(hoveredIndex) {
-	var now = new Date();
-	now.setMinutes(now.getMinutes() + tzOffsetMinutes);
+function tzFormatOffset(minutes) {
+	var sign = minutes >= 0 ? '+' : '-';
+	var abs = Math.abs(minutes);
+	var h = Math.floor(abs / 60);
+	var m = abs % 60;
+	return sign + h + 'h' + (m ? ' ' + m + 'm' : '');
+}
 
-	var hoveredTz = tzData[hoveredIndex].tz;
-	var hoveredOffset = getUtcOffset(hoveredTz, now);
-	var tickHours = [0, 3, 6, 9, 12, 15, 18, 21];
-
-	for (var i = 0; i < tzData.length; i++) {
-		var entry = tzData[i];
-		var container = entry.ticksContainer;
-		container.innerHTML = '';
-
-		var thisOffset = getUtcOffset(entry.tz, now);
-		var diffMinutes = thisOffset - hoveredOffset;
-
-		for (var t = 0; t < tickHours.length; t++) {
-			var hoveredMinute = tickHours[t] * 60;
-			var localMinute = hoveredMinute + diffMinutes;
-			localMinute = ((localMinute % 1440) + 1440) % 1440;
-
-			var pct = (localMinute / 1439) * 100;
-
-			var tick = document.createElement('div');
-			tick.className = 'tz-tick';
-			tick.style.left = pct + '%';
-			container.appendChild(tick);
-
-			var label = document.createElement('div');
-			label.className = 'tz-tick-label';
-			label.textContent = formatHourLabel(Math.floor(localMinute / 60));
-			label.style.left = pct + '%';
-			container.appendChild(label);
+function tzUpdateAll() {
+	var resetEl = document.querySelector('.tz-reset');
+	var offsetBadge = document.querySelector('.tz-offset-badge');
+	if (resetEl) {
+		if (tzOffsetMinutes !== 0) resetEl.classList.add('visible');
+		else resetEl.classList.remove('visible');
+	}
+	if (offsetBadge) {
+		if (tzOffsetMinutes !== 0) {
+			offsetBadge.classList.add('visible');
+			offsetBadge.textContent = tzFormatOffset(tzOffsetMinutes) + ' from now';
+		} else {
+			offsetBadge.classList.remove('visible');
+		}
+	}
+	for (var j = 0; j < tzCards.length; j++) {
+		var info = tzGetFullInfo(tzCards[j].tz, tzOffsetMinutes);
+		tzCards[j].timeEl.textContent = info.time;
+		tzCards[j].periodEl.textContent = info.period + ' ' + info.periodEmoji;
+		tzCards[j].dateEl.textContent = info.date;
+		tzCards[j].utcEl.textContent = info.utc;
+		if (info.isDay) {
+			tzCards[j].card.classList.add('tz-card-day');
+			tzCards[j].card.classList.remove('tz-card-night');
+		} else {
+			tzCards[j].card.classList.add('tz-card-night');
+			tzCards[j].card.classList.remove('tz-card-day');
 		}
 	}
 }
@@ -1219,7 +1405,7 @@ function updateTicks(hoveredIndex) {
 function renderTimezones() {
 	var container = byId('timezones');
 	container.innerHTML = '';
-	tzData = [];
+	tzCards = [];
 
 	if (!getConfig('show_timezones')) {
 		container.classList.remove('visible');
@@ -1234,6 +1420,8 @@ function renderTimezones() {
 	tzOffsetMinutes = 0;
 
 	var homeIndex = parseInt(getConfig('tz_home'), 10) || 1;
+	var cardsRow = document.createElement('div');
+	cardsRow.className = 'tz-cards';
 
 	for (var i = 1; i <= 4; i++) {
 		var tz = getConfig('tz_' + i);
@@ -1242,102 +1430,88 @@ function renderTimezones() {
 			continue;
 
 		var isHome = i === homeIndex;
-		var row = document.createElement('div');
-		row.className = 'tz-row' + (isHome ? ' tz-row-home' : '');
+		var card = document.createElement('div');
+		card.className = 'tz-card' + (isHome ? ' tz-card-home' : '');
 
-		var labelEl = document.createElement('span');
-		labelEl.className = 'tz-label';
-		labelEl.textContent = labelText;
-		if (isHome) {
-			var badge = document.createElement('span');
-			badge.className = 'tz-home-badge';
-			badge.textContent = 'home';
-			labelEl.appendChild(badge);
-		}
+		var hint = document.createElement('div');
+		hint.className = 'tz-scroll-hint';
+		hint.textContent = '\u21C5 scroll';
 
-		var barWrapper = document.createElement('div');
-		barWrapper.className = 'tz-bar-wrapper';
+		var header = document.createElement('div');
+		header.className = 'tz-card-header';
 
-		var timeDisplay = document.createElement('div');
-		timeDisplay.className = 'tz-time-display';
+		var nameEl = document.createElement('span');
+		nameEl.className = 'tz-card-name';
+		nameEl.textContent = labelText;
 
-		var barContainer = document.createElement('div');
-		barContainer.className = 'tz-bar-container';
+		var utcEl = document.createElement('span');
+		utcEl.className = 'tz-card-utc';
+		header.appendChild(nameEl);
+		header.appendChild(utcEl);
 
-		var slider = document.createElement('input');
-		slider.type = 'range';
-		slider.className = 'tz-slider';
-		slider.min = 0;
-		slider.max = 1439;
-		slider.step = 1;
-		slider.setAttribute('data-tz', tz);
-		slider.setAttribute('data-index', String(tzData.length));
-		slider.setAttribute('aria-label', labelText + ' timezone slider');
+		var periodEl = document.createElement('div');
+		periodEl.className = 'tz-card-period';
 
-		var ticksContainer = document.createElement('div');
-		ticksContainer.className = 'tz-ticks';
+		var timeEl = document.createElement('div');
+		timeEl.className = 'tz-card-time';
+		timeEl.setAttribute('aria-label', labelText + ' time card');
 
-		barContainer.appendChild(slider);
-		barContainer.appendChild(ticksContainer);
-		barWrapper.appendChild(timeDisplay);
-		barWrapper.appendChild(barContainer);
-		row.appendChild(labelEl);
-		row.appendChild(barWrapper);
-		container.appendChild(row);
+		var dateEl = document.createElement('div');
+		dateEl.className = 'tz-card-date';
 
-		tzData.push({
+		card.appendChild(hint);
+		card.appendChild(header);
+		card.appendChild(periodEl);
+		card.appendChild(timeEl);
+		card.appendChild(dateEl);
+		cardsRow.appendChild(card);
+
+		tzCards.push({
 			tz: tz,
-			slider: slider,
-			timeDisplay: timeDisplay,
-			ticksContainer: ticksContainer
+			timeEl: timeEl,
+			periodEl: periodEl,
+			dateEl: dateEl,
+			utcEl: utcEl,
+			card: card
 		});
+
+		(function(cardEl) {
+			cardEl.addEventListener('wheel', function(event) {
+				event.preventDefault();
+				var delta = event.deltaY < 0 ? 60 : -60;
+				if (event.shiftKey)
+					delta = delta > 0 ? 15 : -15;
+				tzOffsetMinutes += delta;
+				tzUpdateAll();
+			}, { passive: false });
+		})(card);
 	}
 
-	function updateAllSliders() {
-		for (var j = 0; j < tzData.length; j++) {
-			var info = getTimeInTimezone(tzData[j].tz, tzOffsetMinutes);
-			tzData[j].slider.value = info.minutes;
-			tzData[j].timeDisplay.textContent = info.time + '  ' + info.day;
-		}
-	}
+	container.appendChild(cardsRow);
 
-	for (var k = 0; k < tzData.length; k++) {
-		(function(index) {
-			var row = tzData[index].slider.closest('.tz-row');
-			row.addEventListener('mouseenter', function() {
-				container.classList.add('show-ticks');
-				updateTicks(index);
-			});
-			row.addEventListener('mouseleave', function() {
-				container.classList.remove('show-ticks');
-			});
-			tzData[index].slider.addEventListener('input', function() {
-				var currentMinutes = getMinutesInTimezone(this.getAttribute('data-tz'), new Date());
-				var sliderMinutes = parseInt(this.value, 10);
-				var diff = sliderMinutes - currentMinutes;
-				if (diff > 720) diff -= 1440;
-				if (diff < -720) diff += 1440;
-				tzOffsetMinutes = diff;
-				updateAllSliders();
-				tzData[index].slider.value = sliderMinutes;
-				if (container.classList.contains('show-ticks'))
-					updateTicks(index);
-			});
-			tzData[index].slider.addEventListener('dblclick', function() {
-				tzOffsetMinutes = 0;
-				updateAllSliders();
-			});
-		})(k);
-	}
+	var offsetBadge = document.createElement('div');
+	offsetBadge.className = 'tz-offset-badge';
+	container.appendChild(offsetBadge);
 
-	updateAllSliders();
+	var resetWrap = document.createElement('div');
+	resetWrap.className = 'tz-reset';
+	var resetBtn = document.createElement('span');
+	resetBtn.className = 'tz-reset-btn';
+	resetBtn.textContent = 'Back to now';
+	resetBtn.addEventListener('click', function() {
+		tzOffsetMinutes = 0;
+		tzUpdateAll();
+	});
+	resetWrap.appendChild(resetBtn);
+	container.appendChild(resetWrap);
+
+	tzUpdateAll();
 
 	if (tzInterval)
 		clearInterval(tzInterval);
 	tzInterval = setInterval(function() {
-		if (tzOffsetMinutes === 0)
-			updateAllSliders();
-	}, 60000);
+		tzUpdateAll();
+	}, 1000);
 }
 
 var darkModeQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -1369,9 +1543,13 @@ else if (darkModeQuery.addListener)
 
 loadFaviconCache();
 loadSettings();
-renderMain();
 renderTimezones();
 addAriaAttributes();
+initSyncListeners();
+initBookmarkListeners();
+loadSyncedState(function() {
+	renderMain();
+});
 
 document.addEventListener('keypress', function(event) {
 	if (event.keyCode === 13 && event.target && event.target.onclick && event.target.tagName === 'A') {

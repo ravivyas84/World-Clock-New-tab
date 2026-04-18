@@ -1,5 +1,20 @@
 # Privacy Policy
 
-Humble New Tab Page does not collect, store, or share any user data or personal information, with the following exception:
+World Clock New tab does not collect, transmit, sell, or share your personal data with any external service.
 
-- (Firefox only) To display website icons, the domain names of websites shown may be shared with the user selected third party: [DuckDuckGo](https://duckduckgo.com/privacy), [Qwant](https://about.qwant.com/legal/privacy/), [Google](https://policies.google.com/privacy), [Favicon Kit](https://faviconkit.com/), or [Yandex](https://yandex.com/legal/confidential/). This is configurable in the options.
+## What the extension uses
+
+- `chrome.topSites` to show most visited pages
+- `chrome.bookmarks` to search your bookmarks
+- `chrome.storage.sync` to sync pinned links across Chrome
+- `localStorage` to store local appearance and interface settings
+- Chrome's built-in favicon support to show site icons
+
+## What the extension does not do
+
+- No analytics
+- No remote database
+- No external API for clocks, bookmarks, or search
+- No third-party tracking scripts
+
+All extension data stays in your browser, except for pinned links that Chrome may sync through your own Google account if Chrome Sync is enabled.
