@@ -98,7 +98,7 @@ Pinned links are migrated from the old local key on first load so existing users
 | `renderTopCard()` | Renders filtered top sites |
 | `renderBookmarksCard()` | Renders bookmark search UI and results |
 | `renderBookmarkSearchResults()` | Queries `chrome.bookmarks.search()` and fills results |
-| `renderTimezones()` | Builds the world clock card row |
+| `renderTimezones()` | Builds the world clock card row (up to `TZ_MAX` = 10 clocks, normal or small size) |
 | `tzUpdateAll()` | Updates all visible timezone cards |
 | `loadSyncedState()` | Loads pinned links from sync storage |
 | `persistSyncedState()` | Saves pinned links to sync storage |

@@ -1,7 +1,7 @@
 {
 	"name": "World Clock New tab",
 	"short_name": "World Clock",
-	"version": "1.28.0",
+	"version": "1.29.0",
 	"minimum_chrome_version": "104",
 	"manifest_version": 3,
 	"description": "World clock cards, pinned links, most visited sites, and bookmark search in a focused new tab layout.",

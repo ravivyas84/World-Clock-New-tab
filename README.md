@@ -14,7 +14,7 @@ This project was initially inspired by Humble New Tab.
 ### Current Feature Set
 
 - Large world clock cards with day/night styling
-- Up to four configurable timezones with dropdown pickers
+- Up to ten configurable timezones (current or smaller card size) with dropdown pickers
 - Pinned shortcuts with manual add/remove
 - Most visited links filtered to exclude pinned items
 - Bookmark search column for fast lookup without showing the full tree

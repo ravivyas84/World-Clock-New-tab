@@ -5,6 +5,7 @@ var SYNC_PINNED_KEY = 'pinnedLinks';
 var FAVICON_CACHE_KEY = 'favicon_cache';
 var FAVICON_CACHE_MAX = 200;
 var BOOKMARK_SEARCH_LIMIT = 24;
+var TZ_MAX = 10;
 
 var pinnedFormVisible = false;
 var searchVisible = false;
@@ -59,8 +60,14 @@ var config = {
 	tz_label_3: 'Mumbai',
 	tz_4: 'Asia/Tokyo',
 	tz_label_4: 'Tokyo',
+	tz_size: 'normal',
 	show_search: 0
 };
+
+for (var tzSlot = 5; tzSlot <= TZ_MAX; tzSlot++) {
+	config['tz_' + tzSlot] = '';
+	config['tz_label_' + tzSlot] = '';
+}
 
 var themes = {
 	System: {},
@@ -466,7 +473,7 @@ function populateTimezoneSelects() {
 
 	var regionOrder = ['America', 'Europe', 'Asia', 'Africa', 'Australia', 'Pacific', 'Atlantic', 'Indian', 'Antarctica', 'Arctic', 'Other'];
 
-	for (var n = 1; n <= 4; n++) {
+	for (var n = 1; n <= TZ_MAX; n++) {
 		var select = byId('options_tz_' + n);
 		if (!select || select.tagName !== 'SELECT')
 			continue;
@@ -508,8 +515,45 @@ function populateTimezoneSelects() {
 	}
 }
 
+function buildTimezoneOptions() {
+	var home = byId('options_tz_home');
+	var fields = byId('options_tz_fields');
+	if (!home || !fields || fields.childNodes.length > 0)
+		return;
+
+	for (var n = 1; n <= TZ_MAX; n++) {
+		var opt = document.createElement('option');
+		opt.value = String(n);
+		opt.textContent = 'Timezone ' + n;
+		home.appendChild(opt);
+
+		var labelRow = document.createElement('label');
+		labelRow.className = 'subopt';
+		var labelSpan = document.createElement('span');
+		labelSpan.textContent = 'Label ' + n;
+		var labelInput = document.createElement('input');
+		labelInput.id = 'options_tz_label_' + n;
+		labelInput.type = 'text';
+		labelInput.placeholder = config['tz_label_' + n] || 'City name';
+		labelRow.appendChild(labelSpan);
+		labelRow.appendChild(labelInput);
+
+		var tzRow = document.createElement('label');
+		tzRow.className = 'subopt';
+		var tzSpan = document.createElement('span');
+		tzSpan.textContent = 'Timezone ' + n;
+		var tzSelect = document.createElement('select');
+		tzSelect.id = 'options_tz_' + n;
+		tzRow.appendChild(tzSpan);
+		tzRow.appendChild(tzSelect);
+
+		fields.appendChild(labelRow);
+		fields.appendChild(tzRow);
+	}
+}
+
 function bindTimezoneAutoLabel() {
-	for (var n = 1; n <= 4; n++) {
+	for (var n = 1; n <= TZ_MAX; n++) {
 		(function(idx) {
 			var select = byId('options_tz_' + idx);
 			var labelInput = byId('options_tz_label_' + idx);
@@ -597,6 +641,7 @@ function initSettings() {
 
 	populateThemes();
 	populateFonts();
+	buildTimezoneOptions();
 	populateTimezoneSelects();
 
 	for (var configKey in config)
@@ -1417,17 +1462,18 @@ function renderTimezones() {
 	}
 
 	container.classList.add('visible');
+	container.classList.toggle('tz-small', getConfig('tz_size') === 'small');
 	tzOffsetMinutes = 0;
 
 	var homeIndex = parseInt(getConfig('tz_home'), 10) || 1;
 	var cardsRow = document.createElement('div');
 	cardsRow.className = 'tz-cards';
 
-	for (var i = 1; i <= 4; i++) {
+	for (var i = 1; i <= TZ_MAX; i++) {
 		var tz = getConfig('tz_' + i);
-		var labelText = getConfig('tz_label_' + i);
-		if (!tz || !labelText)
+		if (!tz)
 			continue;
+		var labelText = getConfig('tz_label_' + i) || tzCityName(tz);
 
 		var isHome = i === homeIndex;
 		var card = document.createElement('div');
