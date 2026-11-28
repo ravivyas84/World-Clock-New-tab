@@ -16,6 +16,7 @@ This project was initially inspired by Humble New Tab.
 - Large world clock cards with day/night styling
 - Up to ten configurable timezones (current or smaller card size) with dropdown pickers
 - Pinned shortcuts with manual add/remove
+- Pinned links can switch between a list and an icon grid (up to 30 icons)
 - Most visited links filtered to exclude pinned items
 - Bookmark search column for fast lookup without showing the full tree
 - Chrome sync storage for pinned links

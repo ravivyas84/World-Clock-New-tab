@@ -577,6 +577,97 @@ input[type="file"]::-webkit-file-upload-button {
 .tz-card:hover .tz-scroll-hint {
 	opacity: 1;
 }
+/* Pinned icon view */
+.card-actions {
+	display: flex;
+	gap: 0.4rem;
+	flex: 0 0 auto;
+}
+.icon-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(3.6rem, 1fr));
+	gap: 0.4rem;
+}
+.link-item.icon-item {
+	position: relative;
+	display: block;
+	min-width: 0;
+}
+.link-item.icon-item.search-hidden {
+	display: none;
+}
+.icon-tile {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0.35rem;
+	padding: 0.55rem 0.2rem 0.45rem;
+	border-radius: 1.1rem;
+	border: 1px solid transparent;
+	text-decoration: none;
+	color: inherit;
+	transition-property: color, background-color, box-shadow, border-color, transform;
+	transition-duration: 0.2s;
+	transition-timing-function: ease-out;
+}
+.icon-tile:hover,
+.icon-tile:focus-visible {
+	color: #000;
+	background-color: #e4f4ff;
+	border-color: rgba(87, 176, 255, 0.28);
+	box-shadow: 0 0 7px #57b0ff;
+	outline: none;
+	transform: translateY(-1px);
+}
+.icon-tile-icon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 2.6rem;
+	height: 2.6rem;
+	border-radius: 0.8rem;
+	background: rgba(255, 255, 255, 0.85);
+	box-shadow: 0 2px 8px rgba(26, 44, 77, 0.08);
+}
+.icon-tile-img {
+	width: 24px;
+	height: 24px;
+}
+.icon-tile-letter {
+	font-size: 1.1rem;
+	font-weight: 600;
+	opacity: 0.7;
+}
+.icon-tile-label {
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 0.7rem;
+	line-height: 1.2;
+}
+.icon-remove {
+	position: absolute;
+	top: 0.15rem;
+	right: 0.15rem;
+	width: 1.2rem;
+	height: 1.2rem;
+	padding: 0;
+	border: 1px solid rgba(87, 176, 255, 0.25);
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.9);
+	color: inherit;
+	font: inherit;
+	font-size: 0.8rem;
+	line-height: 1;
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 0.15s;
+}
+.icon-item:hover .icon-remove,
+.icon-remove:focus-visible {
+	opacity: 1;
+}
 /* Smaller clock size */
 #timezones.tz-small {
 	font-size: 1em;

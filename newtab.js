@@ -6,6 +6,7 @@ var FAVICON_CACHE_KEY = 'favicon_cache';
 var FAVICON_CACHE_MAX = 200;
 var BOOKMARK_SEARCH_LIMIT = 24;
 var TZ_MAX = 10;
+var PINNED_ICON_MAX = 30;
 
 var pinnedFormVisible = false;
 var searchVisible = false;
@@ -50,6 +51,7 @@ var config = {
 	newtab: 0,
 	css: '',
 	number_top: 10,
+	pinned_icons: 0,
 	show_timezones: 1,
 	tz_home: '1',
 	tz_1: 'America/New_York',
@@ -182,7 +184,7 @@ function getGeneratedCss(key, value) {
 		case 'font_weight':
 			return '.column-title, .link-title, .card-action, .item-action, .link-form button { font-weight: ' + value + '; }';
 		case 'font_color':
-			return 'body, #search_input, #options, #options_close_button, #options_nav a, .column-title, .link-title, .link-meta, .column-meta, .empty-state, .link-form-hint { color: ' + value + '; }';
+			return 'body, #search_input, #options, #options_close_button, #options_nav a, .column-title, .link-title, .link-meta, .icon-tile-label, .column-meta, .empty-state, .link-form-hint { color: ' + value + '; }';
 		case 'background_color':
 			return 'body { background-color: ' + value + '; }';
 		case 'background_image':
@@ -196,19 +198,19 @@ function getGeneratedCss(key, value) {
 		case 'background_size':
 			return 'body { background-size: ' + value + '; }';
 		case 'highlight_color':
-			return '.list-link:hover, .list-link:focus-visible, .card-action:hover, .card-action:focus-visible, .item-action:hover, .item-action:focus-visible, .link-form button:hover, .link-form button:focus-visible { background-color: ' + value + '; }';
+			return '.list-link:hover, .list-link:focus-visible, .icon-tile:hover, .icon-tile:focus-visible, .card-action:hover, .card-action:focus-visible, .item-action:hover, .item-action:focus-visible, .link-form button:hover, .link-form button:focus-visible { background-color: ' + value + '; }';
 		case 'highlight_font_color':
-			return '.list-link:hover, .list-link:focus-visible, .card-action:hover, .card-action:focus-visible, .item-action:hover, .item-action:focus-visible, .link-form button:hover, .link-form button:focus-visible { color: ' + value + '; }';
+			return '.list-link:hover, .list-link:focus-visible, .icon-tile:hover, .icon-tile:focus-visible, .card-action:hover, .card-action:focus-visible, .item-action:hover, .item-action:focus-visible, .link-form button:hover, .link-form button:focus-visible { color: ' + value + '; }';
 		case 'shadow_color':
 			return '.card { border-color: ' + value + '22; } ' +
-				'.list-link:hover, .list-link:focus-visible, .card-action:hover, .card-action:focus-visible, .item-action:hover, .item-action:focus-visible, .link-form button:hover, .link-form button:focus-visible { box-shadow: 0 0 ' + scale(getConfig('shadow_blur'), 7, 40) + 'px ' + value + '; } ' +
+				'.list-link:hover, .list-link:focus-visible, .icon-tile:hover, .icon-tile:focus-visible, .card-action:hover, .card-action:focus-visible, .item-action:hover, .item-action:focus-visible, .link-form button:hover, .link-form button:focus-visible { box-shadow: 0 0 ' + scale(getConfig('shadow_blur'), 7, 40) + 'px ' + value + '; } ' +
 				'.link-form input:focus, #search_input:focus { border-color: ' + value + '; box-shadow: 0 0 5px ' + value + '66; }';
 		case 'shadow_blur':
-			return '.list-link:hover, .list-link:focus-visible, .card-action:hover, .card-action:focus-visible, .item-action:hover, .item-action:focus-visible, .link-form button:hover, .link-form button:focus-visible { box-shadow: 0 0 ' + scale(value, 7, 40) + 'px ' + getConfig('shadow_color') + '; }';
+			return '.list-link:hover, .list-link:focus-visible, .icon-tile:hover, .icon-tile:focus-visible, .card-action:hover, .card-action:focus-visible, .item-action:hover, .item-action:focus-visible, .link-form button:hover, .link-form button:focus-visible { box-shadow: 0 0 ' + scale(value, 7, 40) + 'px ' + getConfig('shadow_color') + '; }';
 		case 'highlight_round':
-			return '.card, .list-link, .card-action, .item-action, .empty-state, .link-form, .link-form input, .link-form button, #search_input { border-radius: ' + scale(value, 1.1, 2, 0.35) + 'rem; }';
+			return '.card, .list-link, .icon-tile, .card-action, .item-action, .empty-state, .link-form, .link-form input, .link-form button, #search_input { border-radius: ' + scale(value, 1.1, 2, 0.35) + 'rem; }';
 		case 'fade':
-			return '.list-link, .card-action, .item-action, .link-form button { transition-duration: ' + scale(value, 0.2, 0.6, 0.05) + 's; }';
+			return '.list-link, .icon-tile, .card-action, .item-action, .link-form button { transition-duration: ' + scale(value, 0.2, 0.6, 0.05) + 's; }';
 		case 'width':
 			var w = getConfig('auto_scale') ?
 				scale(value, 80, 100, 20) + '%' :
@@ -299,7 +301,7 @@ function setConfig(key, value) {
 		showSearch(false);
 	}
 
-	if (key === 'number_top')
+	if (key === 'number_top' || key === 'pinned_icons')
 		renderMain();
 
 	onChange(key, value);
@@ -1014,6 +1016,72 @@ function buildLinkItem(link, type) {
 	return item;
 }
 
+function getLargeIcon(url) {
+	var icon = document.createElement('img');
+	icon.className = 'icon-tile-img';
+	icon.alt = '';
+	icon.src = '/_favicon/?pageUrl=' + encodeURIComponent(url) + '&size=32';
+	icon.srcset = '/_favicon/?pageUrl=' + encodeURIComponent(url) + '&size=64 2x';
+	icon.addEventListener('error', function() {
+		if (faviconCache[url] && icon.src !== faviconCache[url]) {
+			icon.removeAttribute('srcset');
+			icon.src = faviconCache[url];
+			return;
+		}
+		var letter = document.createElement('span');
+		letter.className = 'icon-tile-letter';
+		letter.textContent = (titleFromUrl(url) || '?').charAt(0).toUpperCase();
+		if (icon.parentNode)
+			icon.parentNode.replaceChild(letter, icon);
+	});
+	return icon;
+}
+
+function buildIconItem(link) {
+	var title = link.title || titleFromUrl(link.url);
+	var item = document.createElement('div');
+	item.className = 'link-item icon-item';
+	item.setAttribute('data-search', (title + ' ' + (link.url || '')).toLowerCase());
+
+	var anchor = document.createElement('a');
+	anchor.className = 'icon-tile';
+	anchor.href = link.url;
+	anchor.title = title + '\n' + subtitleFromUrl(link.url);
+
+	var iconWrap = document.createElement('span');
+	iconWrap.className = 'icon-tile-icon';
+	iconWrap.appendChild(getLargeIcon(link.url));
+	anchor.appendChild(iconWrap);
+
+	var label = document.createElement('span');
+	label.className = 'icon-tile-label';
+	label.textContent = title;
+	anchor.appendChild(label);
+
+	anchor.onclick = function(event) {
+		return handleLinkClick(event, link.url);
+	};
+	anchor.onauxclick = function(event) {
+		if (event.button === 1)
+			return handleLinkClick(event, link.url, 2);
+	};
+	item.appendChild(anchor);
+
+	var remove = document.createElement('button');
+	remove.type = 'button';
+	remove.className = 'icon-remove';
+	remove.textContent = '\u00D7';
+	remove.title = 'Remove from pinned';
+	remove.setAttribute('aria-label', 'Remove ' + title + ' from pinned');
+	remove.onclick = function(event) {
+		event.preventDefault();
+		event.stopPropagation();
+		removePinnedLink(link.url);
+	};
+	item.appendChild(remove);
+	return item;
+}
+
 function buildPinnedForm() {
 	var form = document.createElement('form');
 	form.className = 'link-form' + (pinnedFormVisible ? ' visible' : '');
@@ -1083,13 +1151,40 @@ function renderPinnedCard(links) {
 		renderMain();
 	};
 
-	var card = buildCard('Pinned', 'Your hand-picked links stay here.', action);
+	var iconMode = !!getConfig('pinned_icons');
+	var viewToggle = document.createElement('button');
+	viewToggle.type = 'button';
+	viewToggle.className = 'card-action';
+	viewToggle.textContent = iconMode ? 'List' : 'Icons';
+	viewToggle.title = iconMode ? 'Show pinned links as a list' : 'Show pinned links as icons';
+	viewToggle.setAttribute('aria-pressed', iconMode ? 'true' : 'false');
+	viewToggle.onclick = function() {
+		setConfig('pinned_icons', iconMode ? 0 : 1);
+		if (settingsInitialized)
+			showConfig('pinned_icons');
+	};
+
+	var actions = document.createElement('div');
+	actions.className = 'card-actions';
+	actions.appendChild(viewToggle);
+	actions.appendChild(action);
+
+	var meta = 'Your hand-picked links stay here.';
+	if (iconMode && links.length > PINNED_ICON_MAX)
+		meta = 'Showing ' + PINNED_ICON_MAX + ' of ' + links.length + ' \u2014 switch to List to see all.';
+
+	var card = buildCard('Pinned', meta, actions);
 	card.appendChild(buildPinnedForm());
 
 	var list = document.createElement('div');
-	list.className = 'list';
+	list.className = iconMode ? 'icon-grid' : 'list';
 	if (links.length === 0) {
+		list.className = 'list';
 		list.appendChild(buildEmptyState('Pin a site from Most Visited or add one manually here.'));
+	} else if (iconMode) {
+		var count = Math.min(links.length, PINNED_ICON_MAX);
+		for (var j = 0; j < count; j++)
+			list.appendChild(buildIconItem(links[j]));
 	} else {
 		for (var i = 0; i < links.length; i++)
 			list.appendChild(buildLinkItem(links[i], 'pinned'));
