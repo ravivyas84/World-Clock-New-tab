@@ -294,7 +294,7 @@ function setConfig(key, value) {
 		showSearch(false);
 	}
 
-	if (key === 'number_top' || key === 'show_tabs' || key === 'tabs_group_domain')
+	if (key === 'number_top' || key === 'show_tabs')
 		renderMain();
 
 	onChange(key, value);
@@ -1371,17 +1371,33 @@ function buildTabGroup(name, entries) {
 }
 
 function renderTabsCard(entries) {
-	var action = null;
+	var grouped = !!getConfig('tabs_group_domain');
+	var actions = document.createElement('div');
+	actions.className = 'card-actions';
+
 	var duplicateIds = entries ? getDuplicateTabIds(entries) : [];
 	if (duplicateIds.length) {
-		action = document.createElement('button');
-		action.type = 'button';
-		action.className = 'card-action';
-		action.textContent = 'Close duplicate tabs';
-		action.title = 'Close ' + duplicateIds.length + (duplicateIds.length === 1 ? ' duplicate tab' : ' duplicate tabs') + ', keeping pinned and most recently used ones';
-		action.onclick = function() {
+		var closeAction = document.createElement('button');
+		closeAction.type = 'button';
+		closeAction.className = 'card-action';
+		closeAction.textContent = 'Close duplicate tabs';
+		closeAction.title = 'Close ' + duplicateIds.length + (duplicateIds.length === 1 ? ' duplicate tab' : ' duplicate tabs') + ', keeping pinned and most recently used ones';
+		closeAction.onclick = function() {
 			closeDuplicateTabs(duplicateIds);
 		};
+		actions.appendChild(closeAction);
+	}
+
+	if (entries && entries.length) {
+		var groupAction = document.createElement('button');
+		groupAction.type = 'button';
+		groupAction.className = 'card-action';
+		groupAction.textContent = grouped ? 'Show as list' : 'Group by domain';
+		groupAction.onclick = function() {
+			setConfig('tabs_group_domain', grouped ? 0 : 1);
+			refreshTabsCard();
+		};
+		actions.appendChild(groupAction);
 	}
 
 	var tabCount = 0;
@@ -1392,7 +1408,7 @@ function renderTabsCard(entries) {
 
 	var card = buildCard('Open tabs', tabCount ?
 		tabCount + (tabCount === 1 ? ' tab' : ' tabs') + ', most recently used first.' :
-		'Switch to a tab you already have open.', action);
+		'Switch to a tab you already have open.', actions.childNodes.length ? actions : null);
 	card.classList.add('tabs-card');
 
 	var list = document.createElement('div');
@@ -1401,7 +1417,7 @@ function renderTabsCard(entries) {
 		list.appendChild(buildEmptyState(chrome.tabs ? 'Loading tabs...' : 'Open tabs are unavailable.'));
 	} else if (entries.length === 0) {
 		list.appendChild(buildEmptyState('No other tabs are open.'));
-	} else if (getConfig('tabs_group_domain')) {
+	} else if (grouped) {
 		list.classList.add('tab-groups');
 		var domains = {};
 		var order = [];

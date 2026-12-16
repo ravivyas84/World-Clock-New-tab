@@ -122,6 +122,12 @@ body::before {
 	outline: none;
 	transform: translateY(-1px);
 }
+.card-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 0.5rem;
+}
 .card-action {
 	padding: 0.4rem 0.75rem;
 	font-size: 0.8rem;
@@ -443,9 +449,6 @@ input[type="file"]::-webkit-file-upload-button {
 }
 .subopt select {
 	width: 16em;
-}
-.subopt input[type="checkbox"] {
-	width: 1.2em;
 }
 .revert {
 	display: inline-block;
