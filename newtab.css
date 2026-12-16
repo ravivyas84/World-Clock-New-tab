@@ -39,6 +39,9 @@ body::before {
 	align-items: start;
 	user-select: none;
 }
+#main.with-tabs {
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+}
 .card {
 	position: relative;
 	border: 1px solid rgba(87, 176, 255, 0.18);
@@ -120,7 +123,8 @@ body::before {
 	align-items: stretch;
 	gap: 0.5rem;
 }
-.link-item.search-hidden {
+.link-item.search-hidden,
+.tab-group.search-hidden {
 	display: none;
 }
 .list-link {
@@ -172,6 +176,30 @@ body::before {
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	font-size: 0.74rem;
+	opacity: 0.72;
+}
+.link-aside {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	font-size: 0.74rem;
+	font-variant-numeric: tabular-nums;
+	opacity: 0.72;
+}
+.link-count {
+	padding: 0.05rem 0.45rem;
+	border: 1px solid rgba(87, 176, 255, 0.25);
+	border-radius: 999px;
+	font-weight: 600;
+}
+.list-heading {
+	display: flex;
+	justify-content: space-between;
+	gap: 0.5rem;
+	margin: 0.2rem 0.3rem 0;
+	font-size: 0.74rem;
+	font-weight: 600;
 	opacity: 0.72;
 }
 .item-action {
@@ -402,6 +430,9 @@ input[type="file"]::-webkit-file-upload-button {
 .subopt select {
 	width: 16em;
 }
+.subopt input[type="checkbox"] {
+	width: 1.2em;
+}
 .revert {
 	display: inline-block;
 	width: 18px;
@@ -628,14 +659,22 @@ kbd {
 .hide-focus :focus {
 	outline: none;
 }
+@media (max-width: 1200px) {
+	#main.with-tabs {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
 @media (max-width: 900px) {
 	#main,
 	#search_bar,
 	#timezones {
 		width: calc(100% - 2rem);
 	}
-	#main {
+	#main,
+	#main.with-tabs {
 		grid-template-columns: 1fr;
+	}
+	#main {
 		margin-top: 2rem;
 	}
 	.tz-cards {

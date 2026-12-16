@@ -59,7 +59,9 @@ var config = {
 	tz_label_3: 'Mumbai',
 	tz_4: 'Asia/Tokyo',
 	tz_label_4: 'Tokyo',
-	show_search: 0
+	show_search: 0,
+	show_tabs: 0,
+	tabs_group_domain: 0
 };
 
 var themes = {
@@ -175,7 +177,7 @@ function getGeneratedCss(key, value) {
 		case 'font_weight':
 			return '.column-title, .link-title, .card-action, .item-action, .link-form button { font-weight: ' + value + '; }';
 		case 'font_color':
-			return 'body, #search_input, #options, #options_close_button, #options_nav a, .column-title, .link-title, .link-meta, .column-meta, .empty-state, .link-form-hint { color: ' + value + '; }';
+			return 'body, #search_input, #options, #options_close_button, #options_nav a, .column-title, .link-title, .link-meta, .link-aside, .list-heading, .column-meta, .empty-state, .link-form-hint { color: ' + value + '; }';
 		case 'background_color':
 			return 'body { background-color: ' + value + '; }';
 		case 'background_image':
@@ -292,7 +294,7 @@ function setConfig(key, value) {
 		showSearch(false);
 	}
 
-	if (key === 'number_top')
+	if (key === 'number_top' || key === 'show_tabs' || key === 'tabs_group_domain')
 		renderMain();
 
 	onChange(key, value);
@@ -849,7 +851,7 @@ function handleLinkClick(event, url, forceMode) {
 	return false;
 }
 
-function getIcon(url) {
+function getIcon(url, skipCache) {
 	var icon = document.createElement('img');
 	icon.className = 'link-icon';
 	icon.alt = '';
@@ -861,6 +863,8 @@ function getIcon(url) {
 
 	icon.src = '/_favicon/?pageUrl=' + encodeURIComponent(url) + '&size=16';
 	icon.srcset = '/_favicon/?pageUrl=' + encodeURIComponent(url) + '&size=32 2x';
+	if (skipCache)
+		return icon;
 	icon.addEventListener('load', function() {
 		try {
 			var canvas = document.createElement('canvas');
@@ -1180,6 +1184,259 @@ function renderBookmarksCard() {
 	return card;
 }
 
+function formatRelativeTime(time) {
+	if (!time)
+		return '';
+	var minutes = Math.floor(Math.max(0, Date.now() - time) / 60000);
+	if (minutes < 1)
+		return 'now';
+	if (minutes < 60)
+		return minutes + 'm';
+	var hours = Math.floor(minutes / 60);
+	if (hours < 24)
+		return hours + 'h';
+	var days = Math.floor(hours / 24);
+	if (days < 7)
+		return days + 'd';
+	if (days < 365)
+		return Math.floor(days / 7) + 'w';
+	return Math.floor(days / 365) + 'y';
+}
+
+function tabDomain(url) {
+	try {
+		var parsed = new URL(url);
+		return parsed.hostname.replace(/^www\./, '') || parsed.protocol.replace(/:$/, '');
+	} catch (e) {
+		return url;
+	}
+}
+
+function getOpenTabs(callback) {
+	if (!(chrome.tabs && chrome.tabs.query)) {
+		callback(null);
+		return;
+	}
+
+	chrome.tabs.getCurrent(function(current) {
+		chrome.tabs.query({}, function(tabs) {
+			var lookup = {};
+			var entries = [];
+			for (var i = 0; i < tabs.length; i++) {
+				var tab = tabs[i];
+				var url = tab.url || tab.pendingUrl;
+				if (tab.incognito || (current && tab.id === current.id) || !url)
+					continue;
+				if (!lookup[url]) {
+					lookup[url] = { url: url, tabs: [] };
+					entries.push(lookup[url]);
+				}
+				lookup[url].tabs.push(tab);
+			}
+
+			for (var j = 0; j < entries.length; j++) {
+				var entry = entries[j];
+				entry.tabs.sort(function(a, b) {
+					return (b.pinned - a.pinned) || ((b.lastAccessed || 0) - (a.lastAccessed || 0));
+				});
+				entry.tab = entry.tabs[0];
+				entry.title = entry.tab.title || titleFromUrl(entry.url);
+				entry.lastAccessed = 0;
+				for (var k = 0; k < entry.tabs.length; k++)
+					entry.lastAccessed = Math.max(entry.lastAccessed, entry.tabs[k].lastAccessed || 0);
+			}
+
+			entries.sort(function(a, b) {
+				return b.lastAccessed - a.lastAccessed;
+			});
+			callback(entries);
+		});
+	});
+}
+
+function getDuplicateTabIds(entries) {
+	var ids = [];
+	for (var i = 0; i < entries.length; i++) {
+		for (var j = 1; j < entries[i].tabs.length; j++) {
+			if (!entries[i].tabs[j].pinned)
+				ids.push(entries[i].tabs[j].id);
+		}
+	}
+	return ids;
+}
+
+function switchToTab(tab) {
+	chrome.tabs.update(tab.id, { active: true }, function() {
+		if (chrome.runtime.lastError) {
+			refreshTabsCard();
+			return;
+		}
+		chrome.windows.update(tab.windowId, { focused: true });
+	});
+}
+
+function closeDuplicateTabs(ids) {
+	chrome.tabs.remove(ids, function() {
+		void chrome.runtime.lastError;
+		refreshTabsCard();
+	});
+}
+
+function buildTabItem(entry) {
+	var count = entry.tabs.length;
+	var age = formatRelativeTime(entry.lastAccessed);
+
+	var item = document.createElement('div');
+	item.className = 'link-item';
+	item.setAttribute('data-search', (entry.title + ' ' + entry.url).toLowerCase());
+
+	var anchor = document.createElement('a');
+	anchor.className = 'list-link';
+	anchor.href = entry.url;
+	anchor.appendChild(getIcon(entry.url, true));
+
+	var tooltip = [entry.title, entry.url];
+	if (age)
+		tooltip.push('Last used: ' + (age === 'now' ? 'just now' : age + ' ago'));
+	if (count > 1)
+		tooltip.push('Open in ' + count + ' tabs');
+	anchor.title = tooltip.join('\n');
+
+	var copy = document.createElement('div');
+	copy.className = 'link-copy';
+
+	var title = document.createElement('div');
+	title.className = 'link-title';
+	title.textContent = entry.title;
+	copy.appendChild(title);
+
+	var meta = document.createElement('div');
+	meta.className = 'link-meta';
+	meta.textContent = subtitleFromUrl(entry.url);
+	copy.appendChild(meta);
+
+	anchor.appendChild(copy);
+
+	var aside = document.createElement('span');
+	aside.className = 'link-aside';
+	if (count > 1) {
+		var badge = document.createElement('span');
+		badge.className = 'link-count';
+		badge.textContent = '\u00D7' + count;
+		aside.appendChild(badge);
+	}
+	var time = document.createElement('span');
+	time.textContent = age;
+	aside.appendChild(time);
+	anchor.appendChild(aside);
+
+	anchor.onclick = function(event) {
+		event.preventDefault();
+		switchToTab(entry.tab);
+		return false;
+	};
+	anchor.onauxclick = function(event) {
+		if (event.button === 1) {
+			event.preventDefault();
+			switchToTab(entry.tab);
+			return false;
+		}
+	};
+
+	item.appendChild(anchor);
+	return item;
+}
+
+function buildTabGroup(name, entries) {
+	var group = document.createElement('div');
+	group.className = 'list tab-group';
+
+	var tabCount = 0;
+	for (var i = 0; i < entries.length; i++)
+		tabCount += entries[i].tabs.length;
+
+	var heading = document.createElement('div');
+	heading.className = 'list-heading';
+	var nameEl = document.createElement('span');
+	nameEl.textContent = name;
+	heading.appendChild(nameEl);
+	var countEl = document.createElement('span');
+	countEl.textContent = tabCount + (tabCount === 1 ? ' tab' : ' tabs');
+	heading.appendChild(countEl);
+	group.appendChild(heading);
+
+	for (var j = 0; j < entries.length; j++)
+		group.appendChild(buildTabItem(entries[j]));
+	return group;
+}
+
+function renderTabsCard(entries) {
+	var action = null;
+	var duplicateIds = entries ? getDuplicateTabIds(entries) : [];
+	if (duplicateIds.length) {
+		action = document.createElement('button');
+		action.type = 'button';
+		action.className = 'card-action';
+		action.textContent = 'Close duplicate tabs';
+		action.title = 'Close ' + duplicateIds.length + (duplicateIds.length === 1 ? ' duplicate tab' : ' duplicate tabs') + ', keeping pinned and most recently used ones';
+		action.onclick = function() {
+			closeDuplicateTabs(duplicateIds);
+		};
+	}
+
+	var tabCount = 0;
+	if (entries) {
+		for (var i = 0; i < entries.length; i++)
+			tabCount += entries[i].tabs.length;
+	}
+
+	var card = buildCard('Open tabs', tabCount ?
+		tabCount + (tabCount === 1 ? ' tab' : ' tabs') + ', most recently used first.' :
+		'Switch to a tab you already have open.', action);
+	card.classList.add('tabs-card');
+
+	var list = document.createElement('div');
+	list.className = 'list';
+	if (!entries) {
+		list.appendChild(buildEmptyState(chrome.tabs ? 'Loading tabs...' : 'Open tabs are unavailable.'));
+	} else if (entries.length === 0) {
+		list.appendChild(buildEmptyState('No other tabs are open.'));
+	} else if (getConfig('tabs_group_domain')) {
+		var domains = {};
+		var order = [];
+		for (var j = 0; j < entries.length; j++) {
+			var domain = tabDomain(entries[j].url);
+			if (!domains[domain]) {
+				domains[domain] = [];
+				order.push(domain);
+			}
+			domains[domain].push(entries[j]);
+		}
+		for (var k = 0; k < order.length; k++)
+			list.appendChild(buildTabGroup(order[k], domains[order[k]]));
+	} else {
+		for (var n = 0; n < entries.length; n++)
+			list.appendChild(buildTabItem(entries[n]));
+	}
+	card.appendChild(list);
+	return card;
+}
+
+function refreshTabsCard() {
+	var main = byId('main');
+	var placeholder = main.querySelector('.tabs-card');
+	if (!placeholder || !chrome.tabs)
+		return;
+
+	getOpenTabs(function(entries) {
+		if (placeholder.parentNode !== main)
+			return;
+		main.replaceChild(renderTabsCard(entries), placeholder);
+		if (searchVisible)
+			applySearchFilter(byId('search_input').value);
+	});
+}
+
 function applySearchFilter(query) {
 	query = (query || '').toLowerCase().trim();
 	var items = document.querySelectorAll('.link-item');
@@ -1187,16 +1444,27 @@ function applySearchFilter(query) {
 		var haystack = items[i].getAttribute('data-search') || '';
 		items[i].classList.toggle('search-hidden', !!query && haystack.indexOf(query) === -1);
 	}
+
+	var groups = document.querySelectorAll('.tab-group');
+	for (var j = 0; j < groups.length; j++)
+		groups[j].classList.toggle('search-hidden', !groups[j].querySelector('.link-item:not(.search-hidden)'));
 }
 
 function renderMain() {
 	var main = byId('main');
 	main.innerHTML = '';
 
+	var showTabs = !!getConfig('show_tabs');
+	main.classList.toggle('with-tabs', showTabs);
+
 	var pinnedLinks = loadPinnedLinks();
 	main.appendChild(renderPinnedCard(pinnedLinks));
 	main.appendChild(renderTopCard([]));
 	main.appendChild(renderBookmarksCard());
+	if (showTabs) {
+		main.appendChild(renderTabsCard(null));
+		refreshTabsCard();
+	}
 
 	getTopSites(function(topLinks) {
 		if (main.childNodes.length > 1)
@@ -1584,6 +1852,11 @@ document.addEventListener('keydown', function(event) {
 		showSearch(false);
 		event.preventDefault();
 	}
+});
+
+document.addEventListener('visibilitychange', function() {
+	if (!document.hidden && syncReady && getConfig('show_tabs'))
+		refreshTabsCard();
 });
 
 byId('search_input').addEventListener('input', function() {

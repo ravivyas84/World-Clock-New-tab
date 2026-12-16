@@ -1,6 +1,6 @@
 # World Clock New tab - Repository Documentation
 
-> **Version:** 1.28.0 | **License:** MIT
+> **Version:** 1.29.0 | **License:** MIT
 
 ## Overview
 
@@ -49,6 +49,7 @@ HumbleNewTabPage/
   - `Pinned`
   - `Most Visited`
   - `Bookmarks`
+  - `Open tabs` (optional, off by default)
 - `#search_bar` is the optional global page filter
 - `#options` contains the inline settings UI
 
@@ -98,6 +99,9 @@ Pinned links are migrated from the old local key on first load so existing users
 | `renderTopCard()` | Renders filtered top sites |
 | `renderBookmarksCard()` | Renders bookmark search UI and results |
 | `renderBookmarkSearchResults()` | Queries `chrome.bookmarks.search()` and fills results |
+| `getOpenTabs()` | Queries `chrome.tabs`, merges duplicate URLs, sorts by `lastAccessed` |
+| `renderTabsCard()` | Renders the optional Open tabs card, flat or grouped by domain |
+| `refreshTabsCard()` | Rebuilds the Open tabs card (on render, page shown, after closing duplicates) |
 | `renderTimezones()` | Builds the world clock card row |
 | `tzUpdateAll()` | Updates all visible timezone cards |
 | `loadSyncedState()` | Loads pinned links from sync storage |
@@ -113,8 +117,9 @@ There is no automated test suite. Validate changes by:
 3. Verifying pinned add/remove behavior.
 4. Verifying pinned items disappear from Most Visited.
 5. Searching bookmarks in the third column.
-6. Editing timezone settings and confirming the top cards update.
-7. Confirming sync-backed pinned links survive reloads.
+6. Enabling Open tabs in Settings, checking order, duplicate badges, domain grouping, switching and closing duplicates.
+7. Editing timezone settings and confirming the top cards update.
+8. Confirming sync-backed pinned links survive reloads.
 
 ## Constraints
 

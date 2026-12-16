@@ -6,6 +6,7 @@ World Clock New tab does not collect, transmit, sell, or share your personal dat
 
 - `chrome.topSites` to show most visited pages
 - `chrome.bookmarks` to search your bookmarks
+- `chrome.tabs` to list and switch to your open tabs (optional Open tabs card; incognito tabs are never shown)
 - `chrome.storage.sync` to sync pinned links across Chrome
 - `localStorage` to store local appearance and interface settings
 - Chrome's built-in favicon support to show site icons
