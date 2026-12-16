@@ -39,8 +39,22 @@ body::before {
 	align-items: start;
 	user-select: none;
 }
-#main.with-tabs {
-	grid-template-columns: repeat(4, minmax(0, 1fr));
+#main .tabs-card {
+	grid-column: 1 / -1;
+}
+.tabs-card .list.tab-items {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+	gap: 0.55rem 0.8rem;
+}
+.tabs-card .list.tab-groups {
+	display: block;
+	columns: 17rem;
+	column-gap: 0.8rem;
+}
+.tabs-card .tab-group {
+	break-inside: avoid;
+	margin-bottom: 0.8rem;
 }
 .card {
 	position: relative;
@@ -659,22 +673,14 @@ kbd {
 .hide-focus :focus {
 	outline: none;
 }
-@media (max-width: 1200px) {
-	#main.with-tabs {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-}
 @media (max-width: 900px) {
 	#main,
 	#search_bar,
 	#timezones {
 		width: calc(100% - 2rem);
 	}
-	#main,
-	#main.with-tabs {
-		grid-template-columns: 1fr;
-	}
 	#main {
+		grid-template-columns: 1fr;
 		margin-top: 2rem;
 	}
 	.tz-cards {

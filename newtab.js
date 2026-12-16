@@ -1402,6 +1402,7 @@ function renderTabsCard(entries) {
 	} else if (entries.length === 0) {
 		list.appendChild(buildEmptyState('No other tabs are open.'));
 	} else if (getConfig('tabs_group_domain')) {
+		list.classList.add('tab-groups');
 		var domains = {};
 		var order = [];
 		for (var j = 0; j < entries.length; j++) {
@@ -1415,6 +1416,7 @@ function renderTabsCard(entries) {
 		for (var k = 0; k < order.length; k++)
 			list.appendChild(buildTabGroup(order[k], domains[order[k]]));
 	} else {
+		list.classList.add('tab-items');
 		for (var n = 0; n < entries.length; n++)
 			list.appendChild(buildTabItem(entries[n]));
 	}
@@ -1454,14 +1456,11 @@ function renderMain() {
 	var main = byId('main');
 	main.innerHTML = '';
 
-	var showTabs = !!getConfig('show_tabs');
-	main.classList.toggle('with-tabs', showTabs);
-
 	var pinnedLinks = loadPinnedLinks();
 	main.appendChild(renderPinnedCard(pinnedLinks));
 	main.appendChild(renderTopCard([]));
 	main.appendChild(renderBookmarksCard());
-	if (showTabs) {
+	if (getConfig('show_tabs')) {
 		main.appendChild(renderTabsCard(null));
 		refreshTabsCard();
 	}
