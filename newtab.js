@@ -14,6 +14,7 @@ var tabsSelecting = false;
 var tabsSelection = {};
 var tabsFilter = { text: '', domain: '', show: 'all', age: 'any' };
 
+var TAB_SORT_KEYS = ['title', 'url', 'domain', 'used'];
 var TAB_SHOW_FILTERS = [
 	['all', 'All tabs'],
 	['duplicates', 'Duplicates'],
@@ -78,7 +79,8 @@ var config = {
 	tz_label_4: 'Tokyo',
 	show_search: 0,
 	show_tabs: 0,
-	tabs_group_domain: 0
+	tabs_group_domain: 0,
+	tabs_sort: 'used:desc'
 };
 
 var themes = {
@@ -1636,22 +1638,74 @@ function buildTabGroupBody(name, entries, ui, columns) {
 	return body;
 }
 
-function buildTabTableHead(ui, showDomain) {
+function getTabSort() {
+	var parts = String(getConfig('tabs_sort')).split(':');
+	var key = TAB_SORT_KEYS.indexOf(parts[0]) > -1 ? parts[0] : 'used';
+	return { key: key, desc: parts.length > 1 ? parts[1] === 'desc' : key === 'used' };
+}
+
+function sortTabEntries(entries, sort) {
+	var value = function(entry) {
+		if (sort.key === 'title')
+			return entry.title;
+		if (sort.key === 'url')
+			return subtitleFromUrl(entry.url);
+		if (sort.key === 'domain')
+			return tabDomain(entry.url);
+		return entry.lastAccessed;
+	};
+	return entries.slice(0).sort(function(a, b) {
+		var x = value(a);
+		var y = value(b);
+		var result = typeof x === 'number' ? x - y : x.localeCompare(y, undefined, { sensitivity: 'base', numeric: true });
+		if (sort.desc)
+			result = -result;
+		return result || b.lastAccessed - a.lastAccessed;
+	});
+}
+
+function buildTabTableHead(ui, showDomain, onsort) {
+	var sort = getTabSort();
 	var head = document.createElement('thead');
 	var row = document.createElement('tr');
 	var columns = [];
 	if (ui.selecting)
 		columns.push(['col-select', '']);
-	columns.push(['col-title', 'Tab'], ['col-url', 'URL']);
+	columns.push(['col-title', 'Tab', 'title'], ['col-url', 'URL', 'url']);
 	if (showDomain)
-		columns.push(['col-domain', 'Domain']);
-	columns.push(['col-time', 'Last used']);
+		columns.push(['col-domain', 'Domain', 'domain']);
+	columns.push(['col-time', 'Last used', 'used']);
 	if (!ui.selecting)
 		columns.push(['col-action', '']);
 	for (var i = 0; i < columns.length; i++) {
 		var cell = document.createElement('th');
 		cell.className = columns[i][0];
-		cell.textContent = columns[i][1];
+		var key = columns[i][2];
+		if (!key) {
+			cell.textContent = columns[i][1];
+		} else {
+			var active = key === sort.key;
+			cell.setAttribute('aria-sort', active ? (sort.desc ? 'descending' : 'ascending') : 'none');
+			var button = document.createElement('button');
+			button.type = 'button';
+			button.className = 'tab-sort';
+			button.textContent = columns[i][1];
+			button.title = 'Sort by ' + columns[i][1].toLowerCase();
+			if (active) {
+				var arrow = document.createElement('span');
+				arrow.className = 'tab-sort-arrow';
+				arrow.textContent = sort.desc ? '\u25BC' : '\u25B2';
+				button.appendChild(arrow);
+			}
+			button.onclick = (function(sortKey) {
+				return function() {
+					var desc = sortKey === sort.key ? !sort.desc : sortKey === 'used';
+					setConfig('tabs_sort', sortKey + ':' + (desc ? 'desc' : 'asc'));
+					onsort();
+				};
+			})(key);
+			cell.appendChild(button);
+		}
 		row.appendChild(cell);
 	}
 	head.appendChild(row);
@@ -1663,7 +1717,7 @@ function renderTabsTable(target, entries, ui, filters) {
 	ui.items = [];
 	ui.groups = [];
 
-	var filtered = entries.filter(tabMatchesFilter);
+	var filtered = sortTabEntries(entries.filter(tabMatchesFilter), getTabSort());
 	var selection = {};
 	for (var s = 0; s < filtered.length; s++) {
 		if (tabsSelection[filtered[s].url])
@@ -1684,7 +1738,9 @@ function renderTabsTable(target, entries, ui, filters) {
 	var grouped = !!getConfig('tabs_group_domain');
 	var table = document.createElement('table');
 	table.className = 'tab-table';
-	var head = buildTabTableHead(ui, !grouped);
+	var head = buildTabTableHead(ui, !grouped, function() {
+		renderTabsTable(target, entries, ui, filters);
+	});
 	table.appendChild(head.el);
 
 	if (grouped) {
@@ -1782,7 +1838,7 @@ function renderTabsCard(entries) {
 	var tabCount = entries ? countTabs(entries) : 0;
 
 	var card = buildCard('Open tabs', tabCount ?
-		tabCountText(tabCount) + ', most recently used first.' :
+		tabCountText(tabCount) + ' open. Click a column to sort.' :
 		'Switch to a tab you already have open.', actions.childNodes.length ? actions : null);
 	card.classList.add('tabs-card');
 	card.tabsUi = ui;

@@ -76,6 +76,27 @@ body::before {
 	font-weight: 600;
 	opacity: 0.72;
 }
+.tab-table th[aria-sort="ascending"],
+.tab-table th[aria-sort="descending"] {
+	opacity: 1;
+}
+.tab-sort {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+.tab-sort:hover,
+.tab-sort:focus-visible {
+	text-decoration: underline;
+	outline: none;
+}
+.tab-sort-arrow {
+	margin-left: 0.3em;
+	font-size: 0.8em;
+}
 .tab-table td {
 	padding: 0.4rem 0.6rem;
 	border-bottom: 1px solid rgba(87, 176, 255, 0.1);

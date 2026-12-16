@@ -18,7 +18,7 @@ This project was initially inspired by Humble New Tab.
 - Pinned shortcuts with manual add/remove
 - Most visited links filtered to exclude pinned items
 - Bookmark search column for fast lookup without showing the full tree
-- Optional Open tabs table (Settings > Content): tabs sorted by last use, filters for text, domain, duplicates/pinned and last used, duplicates merged with a "×N" badge, grouping by domain, closing a tab, a whole domain or a selection of tabs, and a "Close duplicate tabs" action
+- Optional Open tabs table (Settings > Content): sortable columns (last used by default), filters for text, domain, duplicates/pinned and last used, duplicates merged with a "×N" badge, grouping by domain, closing a tab, a whole domain or a selection of tabs, and a "Close duplicate tabs" action
 - Chrome sync storage for pinned links
 - Customizable typography, colors, spacing, and background image
 

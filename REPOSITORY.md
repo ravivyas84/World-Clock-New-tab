@@ -101,6 +101,7 @@ Pinned links are migrated from the old local key on first load so existing users
 | `renderBookmarkSearchResults()` | Queries `chrome.bookmarks.search()` and fills results |
 | `getOpenTabs()` | Queries `chrome.tabs`, merges duplicate URLs, sorts by `lastAccessed` |
 | `renderTabsCard()` | Renders the optional Open tabs card: header actions and filter bar |
+| `sortTabEntries()` | Sorts entries by the saved `tabs_sort` column and direction |
 | `renderTabsTable()` | Applies `tabsFilter` and renders the tabs table, flat or grouped by domain |
 | `closeTabs()` | Closes tab ids (per entry, per domain, selection, duplicates) and refreshes the card |
 | `updateTabSelection()` | Syncs checkboxes and the Close selected count in select mode |
