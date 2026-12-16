@@ -4,12 +4,10 @@ var PINNED_STORAGE_KEY = 'pinned.links';
 var SYNC_PINNED_KEY = 'pinnedLinks';
 var FAVICON_CACHE_KEY = 'favicon_cache';
 var FAVICON_CACHE_MAX = 200;
-var BOOKMARK_SEARCH_LIMIT = 24;
 
 var pinnedFormVisible = false;
 var searchVisible = false;
 var settingsInitialized = false;
-var bookmarkSearchQuery = '';
 var tabsSelection = {};
 var tabsFilter = { text: '', domain: '', show: 'all', age: 'any', group: '' };
 
@@ -745,23 +743,6 @@ function initSyncListeners() {
 	});
 }
 
-function initBookmarkListeners() {
-	if (!chrome.bookmarks)
-		return;
-
-	var rerender = function() {
-		if (syncReady)
-			renderMain();
-	};
-
-	chrome.bookmarks.onCreated.addListener(rerender);
-	chrome.bookmarks.onRemoved.addListener(rerender);
-	chrome.bookmarks.onChanged.addListener(rerender);
-	chrome.bookmarks.onMoved.addListener(rerender);
-	if (chrome.bookmarks.onImportEnded)
-		chrome.bookmarks.onImportEnded.addListener(rerender);
-}
-
 function normalizeUrl(value) {
 	value = (value || '').trim();
 	if (!value)
@@ -1076,7 +1057,7 @@ function renderPinnedCard(links) {
 	card.appendChild(buildPinnedForm());
 
 	var list = document.createElement('div');
-	list.className = 'list';
+	list.className = 'list tile-grid';
 	if (links.length === 0) {
 		list.appendChild(buildEmptyState('Pin a site from Most Visited or add one manually here.'));
 	} else {
@@ -1116,7 +1097,7 @@ function renderTopCard(links) {
 	var card = buildCard('Most Visited', meta);
 
 	var list = document.createElement('div');
-	list.className = 'list';
+	list.className = 'list tile-grid';
 	if (links.length === 0) {
 		list.appendChild(buildEmptyState('No top sites are available yet.'));
 	} else {
@@ -1124,93 +1105,6 @@ function renderTopCard(links) {
 			list.appendChild(buildLinkItem(links[i], 'top'));
 	}
 	card.appendChild(list);
-	return card;
-}
-
-function bookmarkNodeTitle(node) {
-	if (node.title)
-		return node.title;
-	if (node.url)
-		return titleFromUrl(node.url);
-	return 'Untitled bookmark';
-}
-
-function buildBookmarkSearchInput(resultsWrap, metaEl) {
-	var wrap = document.createElement('div');
-	wrap.className = 'bookmark-search-panel';
-
-	var input = document.createElement('input');
-	input.type = 'search';
-	input.className = 'bookmark-search-input';
-	input.placeholder = 'Search bookmarks...';
-	input.value = bookmarkSearchQuery;
-	input.setAttribute('aria-label', 'Search bookmarks');
-	wrap.appendChild(input);
-
-	input.addEventListener('input', function() {
-		bookmarkSearchQuery = input.value;
-		metaEl.textContent = bookmarkSearchQuery.trim() ?
-			'Search results from your Chrome bookmarks.' :
-			'Type to search your Chrome bookmarks.';
-		renderBookmarkSearchResults(resultsWrap, bookmarkSearchQuery);
-	});
-
-	return wrap;
-}
-
-function renderBookmarkSearchResults(target, query) {
-	target.innerHTML = '';
-	query = (query || '').trim();
-	target.setAttribute('data-query', query);
-
-	if (!query) {
-		target.appendChild(buildEmptyState('Search your bookmarks to start.'));
-		return;
-	}
-
-	if (!chrome.bookmarks) {
-		target.appendChild(buildEmptyState('Bookmarks search is unavailable.'));
-		return;
-	}
-
-	target.appendChild(buildEmptyState('Searching...'));
-	chrome.bookmarks.search(query, function(results) {
-		if (target.getAttribute('data-query') !== query)
-			return;
-
-		target.innerHTML = '';
-		var list = document.createElement('div');
-		list.className = 'list';
-		var count = 0;
-		for (var i = 0; i < results.length; i++) {
-			if (!results[i].url)
-				continue;
-			list.appendChild(buildLinkItem({
-				title: bookmarkNodeTitle(results[i]),
-				url: results[i].url
-			}, 'top'));
-			count++;
-			if (count >= BOOKMARK_SEARCH_LIMIT)
-				break;
-		}
-
-		if (!count)
-			target.appendChild(buildEmptyState('No bookmark matches for "' + query + '".'));
-		else
-			target.appendChild(list);
-	});
-}
-
-function renderBookmarksCard() {
-	var card = buildCard(
-		'Bookmarks',
-		bookmarkSearchQuery.trim() ? 'Search results from your Chrome bookmarks.' : 'Type to search your Chrome bookmarks.'
-	);
-	var resultsWrap = document.createElement('div');
-	resultsWrap.className = 'bookmark-search-results';
-	card.appendChild(buildBookmarkSearchInput(resultsWrap, card.querySelector('.column-meta')));
-	card.appendChild(resultsWrap);
-	renderBookmarkSearchResults(resultsWrap, bookmarkSearchQuery);
 	return card;
 }
 
@@ -2182,7 +2076,6 @@ function renderMain() {
 	var pinnedLinks = loadPinnedLinks();
 	main.appendChild(renderPinnedCard(pinnedLinks));
 	main.appendChild(renderTopCard([]));
-	main.appendChild(renderBookmarksCard());
 	if (getConfig('show_tabs')) {
 		main.appendChild(renderTabsCard(null));
 		refreshTabsCard();
@@ -2536,7 +2429,6 @@ loadSettings();
 renderTimezones();
 addAriaAttributes();
 initSyncListeners();
-initBookmarkListeners();
 loadSyncedState(function() {
 	renderMain();
 });

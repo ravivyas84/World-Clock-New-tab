@@ -34,13 +34,10 @@ body::before {
 #main {
 	margin: 4.5rem auto 0;
 	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
+	grid-template-columns: minmax(0, 1fr);
 	gap: 1.1rem;
 	align-items: start;
 	user-select: none;
-}
-#main .tabs-card {
-	grid-column: 1 / -1;
 }
 .tab-filters {
 	display: flex;
@@ -401,6 +398,43 @@ select.card-action {
 	background-color: rgba(87, 176, 255, 0.12);
 	border-color: rgba(87, 176, 255, 0.35);
 }
+.tile-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+	gap: 0.6rem;
+}
+.tile-grid .link-item {
+	position: relative;
+	min-width: 0;
+}
+.tile-grid .list-link {
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0.45rem;
+	min-height: 4.6rem;
+	padding: 0.7rem 0.75rem;
+	box-sizing: border-box;
+}
+.tile-grid .link-copy {
+	width: 100%;
+}
+.tile-grid .item-action {
+	position: absolute;
+	top: 0.45rem;
+	right: 0.45rem;
+	padding: 0.15rem 0.5rem;
+	font-size: 0.68rem;
+	opacity: 0;
+	pointer-events: none;
+}
+.tile-grid .link-item:hover .item-action,
+.tile-grid .link-item:focus-within .item-action {
+	opacity: 1;
+	pointer-events: auto;
+}
+.tile-grid .empty-state {
+	grid-column: 1 / -1;
+}
 .item-action {
 	flex: 0 0 auto;
 	align-self: center;
@@ -462,10 +496,6 @@ select.card-action {
 	font-size: 0.72rem;
 	opacity: 0.7;
 }
-.bookmark-search-panel {
-	margin-bottom: 0.7rem;
-}
-.bookmark-search-input,
 .tab-filter {
 	width: 100%;
 	box-sizing: border-box;
@@ -477,13 +507,9 @@ select.card-action {
 	font: inherit;
 	outline: none;
 }
-.bookmark-search-input:focus,
 .tab-filter:focus {
 	border-color: #57b0ff;
 	box-shadow: 0 0 5px rgba(87, 176, 255, 0.35);
-}
-.bookmark-search-results {
-	min-height: 8rem;
 }
 #options,
 #options_button {
