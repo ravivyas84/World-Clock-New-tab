@@ -18,7 +18,7 @@ This project was initially inspired by Humble New Tab.
 - Pinned shortcuts with manual add/remove
 - Most visited links filtered to exclude pinned items
 - Bookmark search column for fast lookup without showing the full tree
-- Optional Open tabs table (Settings > Content): sortable columns (last used by default), filters for text, domain, duplicates/pinned and last used, duplicates merged with a "×N" badge, grouping by domain, closing a tab, a whole domain or a selection of tabs, and a "Close duplicate tabs" action
+- Optional Open tabs table (Settings > Content): sortable columns (last used by default), filters for text, domain, duplicates/pinned and last used, duplicates merged with a "×N" badge, grouping by domain or Chrome tab group, checkboxes for batch close / add to group / remove from group, tab group management (rename, color, collapse, ungroup, close), and a "Close duplicate tabs" action
 - Chrome sync storage for pinned links
 - Customizable typography, colors, spacing, and background image
 
@@ -34,6 +34,7 @@ This project was initially inspired by Humble New Tab.
 
 - Bookmarks are used only for search in the third column.
 - The Open tabs card is off by default and needs Chrome 121 or newer. It is built when the page is shown and does not update live.
+- Tab group names and colors use the optional `tabGroups` permission, requested only when you click "Enable tab groups" on the card.
 - Pinned links sync through `chrome.storage.sync` when Chrome sync is enabled.
 - Settings continue to use local browser storage.
 

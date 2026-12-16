@@ -129,11 +129,65 @@ body::before {
 .tab-table .col-select {
 	width: 1.5rem;
 }
+.tab-table th.col-select {
+	padding-top: 0;
+	padding-bottom: 0;
+	vertical-align: middle;
+}
+.tab-group-chips {
+	display: flex;
+	gap: 0.35rem;
+	min-width: 0;
+	overflow: hidden;
+}
+.tab-group-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	min-width: 0;
+	padding: 0.05rem 0.5rem 0.05rem 0.4rem;
+	border: 1px solid rgba(87, 176, 255, 0.25);
+	border-radius: 999px;
+	font-size: 0.72rem;
+	font-weight: 600;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.tab-group-dot {
+	flex: 0 0 auto;
+	width: 0.6rem;
+	height: 0.6rem;
+	border-radius: 50%;
+}
+.tab-group-state {
+	margin-left: 0.5rem;
+	font-weight: 400;
+	opacity: 0.72;
+}
+.list-heading .tab-group-color {
+	width: auto;
+	margin: 0;
+	padding: 0.1rem 0.3rem;
+	border: 1px solid rgba(87, 176, 255, 0.25);
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.7);
+	color: inherit;
+	font: inherit;
+	font-size: 0.7rem;
+}
+select.card-action {
+	width: auto;
+	margin: 0;
+}
 .tab-table .col-title {
-	width: 40%;
+	width: 32%;
 }
 .tab-table .col-domain {
-	width: 14%;
+	width: 11%;
+}
+.tab-table .col-group {
+	width: 13%;
 }
 .tab-table .col-time {
 	width: 5.5rem;
@@ -230,6 +284,7 @@ body::before {
 .card-actions {
 	display: flex;
 	flex-wrap: wrap;
+	align-items: center;
 	justify-content: flex-end;
 	gap: 0.5rem;
 }

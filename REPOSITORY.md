@@ -69,6 +69,7 @@ Pinned links are migrated from the old local key on first load so existing users
 - declares the extension name and description
 - overrides Chrome's new tab page
 - requests `bookmarks`, `storage`, `topSites`, `tabs`, `favicon`, and `fontSettings`
+- declares `tabGroups` as an optional permission, requested from the Open tabs card
 
 ### `newtab.html`
 
@@ -103,8 +104,10 @@ Pinned links are migrated from the old local key on first load so existing users
 | `renderTabsCard()` | Renders the optional Open tabs card: header actions and filter bar |
 | `sortTabEntries()` | Sorts entries by the saved `tabs_sort` column and direction |
 | `renderTabsTable()` | Applies `tabsFilter` and renders the tabs table, flat or grouped by domain |
+| `addTabsToGroup()` | Adds tab ids to a new (named) or existing Chrome tab group |
+| `getTabSections()` | Splits rows into domain or tab group sections |
 | `closeTabs()` | Closes tab ids (per entry, per domain, selection, duplicates) and refreshes the card |
-| `updateTabSelection()` | Syncs checkboxes and the Close selected count in select mode |
+| `updateTabSelection()` | Syncs row/heading/header checkboxes and shows the batch actions |
 | `refreshTabsCard()` | Rebuilds the Open tabs card (on render, page shown, after closing duplicates) |
 | `renderTimezones()` | Builds the world clock card row |
 | `tzUpdateAll()` | Updates all visible timezone cards |

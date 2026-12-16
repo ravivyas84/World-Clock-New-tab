@@ -18,6 +18,9 @@
 		"tabs",
 		"fontSettings"
 	],
+	"optional_permissions": [
+		"tabGroups"
+	],
 	"optional_host_permissions": [
 		"file:///"
 	],
