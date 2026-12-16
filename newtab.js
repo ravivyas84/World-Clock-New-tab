@@ -10,6 +10,8 @@ var pinnedFormVisible = false;
 var searchVisible = false;
 var settingsInitialized = false;
 var bookmarkSearchQuery = '';
+var tabsSelecting = false;
+var tabsSelection = {};
 
 var faviconCache = {};
 var styles = {};
@@ -1254,6 +1256,22 @@ function getOpenTabs(callback) {
 	});
 }
 
+function countTabs(entries) {
+	var count = 0;
+	for (var i = 0; i < entries.length; i++)
+		count += entries[i].tabs.length;
+	return count;
+}
+
+function getTabIds(entries) {
+	var ids = [];
+	for (var i = 0; i < entries.length; i++) {
+		for (var j = 0; j < entries[i].tabs.length; j++)
+			ids.push(entries[i].tabs[j].id);
+	}
+	return ids;
+}
+
 function getDuplicateTabIds(entries) {
 	var ids = [];
 	for (var i = 0; i < entries.length; i++) {
@@ -1275,20 +1293,97 @@ function switchToTab(tab) {
 	});
 }
 
-function closeDuplicateTabs(ids) {
+function closeTabs(ids) {
+	if (!ids.length)
+		return;
 	chrome.tabs.remove(ids, function() {
 		void chrome.runtime.lastError;
 		refreshTabsCard();
 	});
 }
 
-function buildTabItem(entry) {
+function tabCountText(count) {
+	return count + (count === 1 ? ' tab' : ' tabs');
+}
+
+function getVisibleTabItems(ui, group) {
+	return ui.items.filter(function(entry) {
+		return !entry.item.classList.contains('search-hidden') && (!group || entry.group === group);
+	});
+}
+
+function setTabsSelected(items, selected, ui) {
+	for (var i = 0; i < items.length; i++) {
+		if (selected)
+			tabsSelection[items[i].entry.url] = true;
+		else
+			delete tabsSelection[items[i].entry.url];
+	}
+	updateTabSelection(ui);
+}
+
+function allTabsSelected(items) {
+	for (var i = 0; i < items.length; i++) {
+		if (!tabsSelection[items[i].entry.url])
+			return false;
+	}
+	return items.length > 0;
+}
+
+function updateTabSelection(ui) {
+	if (!ui.selecting)
+		return;
+
+	var count = 0;
+	for (var i = 0; i < ui.items.length; i++) {
+		var selected = !!tabsSelection[ui.items[i].entry.url];
+		ui.items[i].box.checked = selected;
+		ui.items[i].item.classList.toggle('selected', selected);
+		if (selected)
+			count += ui.items[i].entry.tabs.length;
+	}
+
+	for (var j = 0; j < ui.groups.length; j++) {
+		var visible = getVisibleTabItems(ui, ui.groups[j]);
+		var all = allTabsSelected(visible);
+		var some = false;
+		for (var k = 0; k < visible.length; k++)
+			some = some || !!tabsSelection[visible[k].entry.url];
+		ui.groups[j].box.checked = all;
+		ui.groups[j].box.indeterminate = some && !all;
+	}
+
+	ui.closeSelected.textContent = count ? 'Close ' + tabCountText(count) : 'Close selected';
+	ui.closeSelected.disabled = !count;
+	ui.selectAll.textContent = allTabsSelected(getVisibleTabItems(ui)) ? 'Select none' : 'Select all';
+}
+
+function buildTabCheckbox(label) {
+	var box = document.createElement('input');
+	box.type = 'checkbox';
+	box.className = 'link-select';
+	box.setAttribute('aria-label', label);
+	return box;
+}
+
+function buildTabItem(entry, ui, group) {
 	var count = entry.tabs.length;
 	var age = formatRelativeTime(entry.lastAccessed);
 
 	var item = document.createElement('div');
 	item.className = 'link-item';
 	item.setAttribute('data-search', (entry.title + ' ' + entry.url).toLowerCase());
+
+	var uiItem = null;
+	if (ui.selecting) {
+		var box = buildTabCheckbox('Select ' + entry.title);
+		uiItem = { item: item, box: box, entry: entry, group: group };
+		box.onchange = function() {
+			setTabsSelected([uiItem], box.checked, ui);
+		};
+		item.appendChild(box);
+		ui.items.push(uiItem);
+	}
 
 	var anchor = document.createElement('a');
 	anchor.className = 'list-link';
@@ -1332,84 +1427,166 @@ function buildTabItem(entry) {
 
 	anchor.onclick = function(event) {
 		event.preventDefault();
-		switchToTab(entry.tab);
+		if (uiItem)
+			setTabsSelected([uiItem], !tabsSelection[entry.url], ui);
+		else
+			switchToTab(entry.tab);
 		return false;
 	};
 	anchor.onauxclick = function(event) {
 		if (event.button === 1) {
 			event.preventDefault();
-			switchToTab(entry.tab);
+			if (!uiItem)
+				switchToTab(entry.tab);
 			return false;
 		}
 	};
 
 	item.appendChild(anchor);
+
+	if (!ui.selecting) {
+		var action = document.createElement('button');
+		action.type = 'button';
+		action.className = 'item-action';
+		action.textContent = 'Close';
+		action.title = count > 1 ? 'Close all ' + count + ' tabs' : 'Close tab';
+		action.onclick = function(event) {
+			event.preventDefault();
+			event.stopPropagation();
+			closeTabs(getTabIds([entry]));
+		};
+		item.appendChild(action);
+	}
 	return item;
 }
 
-function buildTabGroup(name, entries) {
+function buildTabGroup(name, entries, ui) {
 	var group = document.createElement('div');
 	group.className = 'list tab-group';
 
-	var tabCount = 0;
-	for (var i = 0; i < entries.length; i++)
-		tabCount += entries[i].tabs.length;
+	var tabCount = countTabs(entries);
+	var uiGroup = null;
 
 	var heading = document.createElement('div');
 	heading.className = 'list-heading';
+	if (ui.selecting) {
+		var box = buildTabCheckbox('Select all tabs from ' + name);
+		uiGroup = { box: box };
+		box.onchange = function() {
+			setTabsSelected(getVisibleTabItems(ui, uiGroup), box.checked, ui);
+		};
+		heading.appendChild(box);
+		ui.groups.push(uiGroup);
+	}
 	var nameEl = document.createElement('span');
+	nameEl.className = 'list-heading-name';
 	nameEl.textContent = name;
 	heading.appendChild(nameEl);
 	var countEl = document.createElement('span');
-	countEl.textContent = tabCount + (tabCount === 1 ? ' tab' : ' tabs');
+	countEl.textContent = tabCountText(tabCount);
 	heading.appendChild(countEl);
+
+	if (!ui.selecting) {
+		var action = document.createElement('button');
+		action.type = 'button';
+		action.className = 'item-action';
+		action.textContent = 'Close all';
+		action.title = 'Close all ' + tabCountText(tabCount) + ' from ' + name;
+		action.onclick = function() {
+			if (tabCount > 1 && !confirm('Close ' + tabCountText(tabCount) + ' from ' + name + '?'))
+				return;
+			closeTabs(getTabIds(entries));
+		};
+		heading.appendChild(action);
+	}
 	group.appendChild(heading);
 
 	for (var j = 0; j < entries.length; j++)
-		group.appendChild(buildTabItem(entries[j]));
+		group.appendChild(buildTabItem(entries[j], ui, uiGroup));
 	return group;
+}
+
+function buildCardAction(text, onclick, title) {
+	var action = document.createElement('button');
+	action.type = 'button';
+	action.className = 'card-action';
+	action.textContent = text;
+	if (title)
+		action.title = title;
+	action.onclick = onclick;
+	return action;
 }
 
 function renderTabsCard(entries) {
 	var grouped = !!getConfig('tabs_group_domain');
+	var ui = { selecting: false, items: [], groups: [] };
 	var actions = document.createElement('div');
 	actions.className = 'card-actions';
 
-	var duplicateIds = entries ? getDuplicateTabIds(entries) : [];
-	if (duplicateIds.length) {
-		var closeAction = document.createElement('button');
-		closeAction.type = 'button';
-		closeAction.className = 'card-action';
-		closeAction.textContent = 'Close duplicate tabs';
-		closeAction.title = 'Close ' + duplicateIds.length + (duplicateIds.length === 1 ? ' duplicate tab' : ' duplicate tabs') + ', keeping pinned and most recently used ones';
-		closeAction.onclick = function() {
-			closeDuplicateTabs(duplicateIds);
-		};
-		actions.appendChild(closeAction);
+	if (entries) {
+		var selection = {};
+		for (var s = 0; s < entries.length; s++) {
+			if (tabsSelection[entries[s].url])
+				selection[entries[s].url] = true;
+		}
+		tabsSelection = selection;
+		if (!entries.length)
+			tabsSelecting = false;
+		ui.selecting = tabsSelecting;
+	}
+
+	var stopSelecting = function() {
+		tabsSelecting = false;
+		tabsSelection = {};
+	};
+
+	if (ui.selecting) {
+		ui.closeSelected = buildCardAction('Close selected', function() {
+			var selected = entries.filter(function(entry) {
+				return tabsSelection[entry.url];
+			});
+			stopSelecting();
+			closeTabs(getTabIds(selected));
+		});
+		actions.appendChild(ui.closeSelected);
+		ui.selectAll = buildCardAction('Select all', function() {
+			var visible = getVisibleTabItems(ui);
+			setTabsSelected(visible, !allTabsSelected(visible), ui);
+		});
+		actions.appendChild(ui.selectAll);
+		actions.appendChild(buildCardAction('Cancel', function() {
+			stopSelecting();
+			refreshTabsCard();
+		}));
+	} else {
+		var duplicateIds = entries ? getDuplicateTabIds(entries) : [];
+		if (duplicateIds.length) {
+			actions.appendChild(buildCardAction('Close duplicate tabs', function() {
+				closeTabs(duplicateIds);
+			}, 'Close ' + duplicateIds.length + (duplicateIds.length === 1 ? ' duplicate tab' : ' duplicate tabs') + ', keeping pinned and most recently used ones'));
+		}
+		if (entries && entries.length) {
+			actions.appendChild(buildCardAction('Select', function() {
+				tabsSelecting = true;
+				refreshTabsCard();
+			}, 'Select tabs to close together'));
+		}
 	}
 
 	if (entries && entries.length) {
-		var groupAction = document.createElement('button');
-		groupAction.type = 'button';
-		groupAction.className = 'card-action';
-		groupAction.textContent = grouped ? 'Show as list' : 'Group by domain';
-		groupAction.onclick = function() {
+		actions.appendChild(buildCardAction(grouped ? 'Show as list' : 'Group by domain', function() {
 			setConfig('tabs_group_domain', grouped ? 0 : 1);
 			refreshTabsCard();
-		};
-		actions.appendChild(groupAction);
+		}));
 	}
 
-	var tabCount = 0;
-	if (entries) {
-		for (var i = 0; i < entries.length; i++)
-			tabCount += entries[i].tabs.length;
-	}
+	var tabCount = entries ? countTabs(entries) : 0;
 
 	var card = buildCard('Open tabs', tabCount ?
-		tabCount + (tabCount === 1 ? ' tab' : ' tabs') + ', most recently used first.' :
+		tabCountText(tabCount) + ', most recently used first.' :
 		'Switch to a tab you already have open.', actions.childNodes.length ? actions : null);
 	card.classList.add('tabs-card');
+	card.tabsUi = ui;
 
 	var list = document.createElement('div');
 	list.className = 'list';
@@ -1430,13 +1607,14 @@ function renderTabsCard(entries) {
 			domains[domain].push(entries[j]);
 		}
 		for (var k = 0; k < order.length; k++)
-			list.appendChild(buildTabGroup(order[k], domains[order[k]]));
+			list.appendChild(buildTabGroup(order[k], domains[order[k]], ui));
 	} else {
 		list.classList.add('tab-items');
 		for (var n = 0; n < entries.length; n++)
-			list.appendChild(buildTabItem(entries[n]));
+			list.appendChild(buildTabItem(entries[n], ui, null));
 	}
 	card.appendChild(list);
+	updateTabSelection(ui);
 	return card;
 }
 
@@ -1466,6 +1644,10 @@ function applySearchFilter(query) {
 	var groups = document.querySelectorAll('.tab-group');
 	for (var j = 0; j < groups.length; j++)
 		groups[j].classList.toggle('search-hidden', !groups[j].querySelector('.link-item:not(.search-hidden)'));
+
+	var tabsCard = document.querySelector('.tabs-card');
+	if (tabsCard && tabsCard.tabsUi)
+		updateTabSelection(tabsCard.tabsUi);
 }
 
 function renderMain() {

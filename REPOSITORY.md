@@ -101,6 +101,8 @@ Pinned links are migrated from the old local key on first load so existing users
 | `renderBookmarkSearchResults()` | Queries `chrome.bookmarks.search()` and fills results |
 | `getOpenTabs()` | Queries `chrome.tabs`, merges duplicate URLs, sorts by `lastAccessed` |
 | `renderTabsCard()` | Renders the optional Open tabs card, flat or grouped by domain |
+| `closeTabs()` | Closes tab ids (per entry, per domain, selection, duplicates) and refreshes the card |
+| `updateTabSelection()` | Syncs checkboxes and the Close selected count in select mode |
 | `refreshTabsCard()` | Rebuilds the Open tabs card (on render, page shown, after closing duplicates) |
 | `renderTimezones()` | Builds the world clock card row |
 | `tzUpdateAll()` | Updates all visible timezone cards |
@@ -117,7 +119,7 @@ There is no automated test suite. Validate changes by:
 3. Verifying pinned add/remove behavior.
 4. Verifying pinned items disappear from Most Visited.
 5. Searching bookmarks in the third column.
-6. Enabling Open tabs in Settings, checking order, duplicate badges, domain grouping, switching and closing duplicates.
+6. Enabling Open tabs in Settings, checking order, duplicate badges, domain grouping, switching, closing one entry, a domain, a selection, and duplicates.
 7. Editing timezone settings and confirming the top cards update.
 8. Confirming sync-backed pinned links survive reloads.
 
