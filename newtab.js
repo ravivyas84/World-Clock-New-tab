@@ -4,6 +4,7 @@ var PINNED_STORAGE_KEY = 'pinned.links';
 var SYNC_PINNED_KEY = 'pinnedLinks';
 var FAVICON_CACHE_KEY = 'favicon_cache';
 var FAVICON_CACHE_MAX = 200;
+var BOOKMARK_SEARCH_LIMIT = 24;
 
 var pinnedFormVisible = false;
 var searchVisible = false;
@@ -2054,7 +2055,7 @@ function refreshTabsCard() {
 
 function applySearchFilter(query) {
 	query = (query || '').toLowerCase().trim();
-	var items = document.querySelectorAll('.link-item');
+	var items = document.querySelectorAll('.link-item:not(.bookmarks-card .link-item)');
 	for (var i = 0; i < items.length; i++) {
 		var haystack = items[i].getAttribute('data-search') || '';
 		items[i].classList.toggle('search-hidden', !!query && haystack.indexOf(query) === -1);
@@ -2075,21 +2076,69 @@ function renderMain() {
 
 	var pinnedLinks = loadPinnedLinks();
 	main.appendChild(renderPinnedCard(pinnedLinks));
-	main.appendChild(renderTopCard([]));
+	var topCard = renderTopCard([]);
+	main.appendChild(topCard);
 	if (getConfig('show_tabs')) {
 		main.appendChild(renderTabsCard(null));
 		refreshTabsCard();
 	}
 
 	getTopSites(function(topLinks) {
-		if (main.childNodes.length > 1)
-			main.replaceChild(renderTopCard(topLinks), main.childNodes[1]);
+		if (topCard.parentNode === main)
+			main.replaceChild(renderTopCard(topLinks), topCard);
 		if (searchVisible)
 			applySearchFilter(byId('search_input').value);
 	});
 
-	if (searchVisible)
+	if (searchVisible) {
 		applySearchFilter(byId('search_input').value);
+		renderBookmarkResults(byId('search_input').value);
+	}
+}
+
+function renderBookmarkResults(query) {
+	var main = byId('main');
+	var existing = main.querySelector('.bookmarks-card');
+	query = (query || '').trim();
+
+	if (!query || !chrome.bookmarks) {
+		if (existing)
+			main.removeChild(existing);
+		return;
+	}
+
+	chrome.bookmarks.search(query, function(results) {
+		if (!searchVisible || byId('search_input').value.trim() !== query)
+			return;
+
+		var seen = {};
+		var links = [];
+		for (var i = 0; i < results.length && links.length < BOOKMARK_SEARCH_LIMIT; i++) {
+			var url = results[i].url;
+			if (!url || seen[url])
+				continue;
+			seen[url] = true;
+			links.push({ title: results[i].title || titleFromUrl(url), url: url });
+		}
+
+		var card = buildCard('Bookmarks', links.length ?
+			'Matches from your Chrome bookmarks.' :
+			'No bookmarks match "' + query + '".');
+		card.classList.add('bookmarks-card');
+		if (links.length) {
+			var list = document.createElement('div');
+			list.className = 'list tile-grid';
+			for (var j = 0; j < links.length; j++)
+				list.appendChild(buildLinkItem(links[j], 'top'));
+			card.appendChild(list);
+		}
+
+		var current = main.querySelector('.bookmarks-card');
+		if (current)
+			main.replaceChild(card, current);
+		else
+			main.insertBefore(card, main.firstChild);
+	});
 }
 
 function showSearch(show) {
@@ -2107,6 +2156,7 @@ function showSearch(show) {
 		input.value = '';
 		applySearchFilter('');
 	}
+	renderBookmarkResults('');
 }
 
 function loadFaviconCache() {
@@ -2475,6 +2525,7 @@ document.addEventListener('visibilitychange', function() {
 
 byId('search_input').addEventListener('input', function() {
 	applySearchFilter(this.value);
+	renderBookmarkResults(this.value);
 });
 
 byId('search_close').addEventListener('click', function() {

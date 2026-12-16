@@ -31,7 +31,7 @@ This project was initially inspired by Humble New Tab.
 
 ### Notes
 
-- The search bar (`/`, enable it in Settings) filters the tiles and the open tabs table together.
+- The search bar (`/`, enable it in Settings) filters the tiles and the open tabs table together, and shows matching Chrome bookmarks as tiles at the top.
 - The Open tabs card is off by default and needs Chrome 121 or newer. It is built when the page is shown and does not update live.
 - Tab group names and colors use the optional `tabGroups` permission, requested only when you click "Enable tab groups" on the card.
 - Pinned links sync through `chrome.storage.sync` when Chrome sync is enabled.

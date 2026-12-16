@@ -93,6 +93,7 @@ Pinned links are migrated from the old local key on first load so existing users
 
 | Function | Purpose |
 |---|---|
+| `renderBookmarkResults()` | Shows `chrome.bookmarks.search()` matches for the `/` search as a tile card |
 | `renderMain()` | Builds the Pinned, Most Visited and optional Open tabs cards |
 | `renderPinnedCard()` | Renders pinned shortcuts |
 | `renderTopCard()` | Renders filtered top sites |
@@ -119,7 +120,7 @@ There is no automated test suite. Validate changes by:
 2. Opening a new tab and checking the three-column layout.
 3. Verifying pinned add/remove behavior.
 4. Verifying pinned items disappear from Most Visited.
-5. Using the `/` search bar to filter tiles and the tabs table.
+5. Using the `/` search bar to filter tiles and the tabs table, and checking bookmark matches appear.
 6. Enabling Open tabs in Settings, checking order, duplicate badges, domain grouping, filters, switching, closing one entry, a domain, a selection, and duplicates.
 7. Editing timezone settings and confirming the top cards update.
 8. Confirming sync-backed pinned links survive reloads.

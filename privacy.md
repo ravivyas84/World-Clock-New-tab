@@ -5,7 +5,7 @@ World Clock New tab does not collect, transmit, sell, or share your personal dat
 ## What the extension uses
 
 - `chrome.topSites` to show most visited pages
-- `chrome.bookmarks` to search your bookmarks
+- `chrome.bookmarks` to show bookmark matches in the search bar
 - `chrome.tabs` to list and switch to your open tabs (optional Open tabs card; incognito tabs are never shown)
 - `chrome.tabGroups` (optional, only if you allow it) to show and manage your tab groups
 - `chrome.storage.sync` to sync pinned links across Chrome
