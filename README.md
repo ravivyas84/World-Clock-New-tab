@@ -17,7 +17,7 @@ This project was initially inspired by Humble New Tab.
 - Up to four configurable timezones with dropdown pickers
 - Pinned shortcuts with manual add/remove, shown as tiles
 - Most visited links (tiles) filtered to exclude pinned items
-- Optional Open tabs table (Settings > Content): sortable columns (last used by default), filters for text, domain, duplicates/pinned and last used, duplicates merged with a "×N" badge, grouping by domain or Chrome tab group, checkboxes for batch close / add to group / remove from group, tab group management (rename, color, collapse, ungroup, close), and a "Close duplicate tabs" action
+- Optional Open tabs table (Settings > Content): sortable columns (last used by default), filters for text, domain, duplicates/pinned and last used, duplicates merged with a "×N" badge, grouping by domain or Chrome tab group, checkboxes for batch close / add to group / remove from group, tab group management (rename, color, collapse, ungroup, close), Discard (unload) per tab or for a selection, "Refresh titles" for discarded tabs after a restart, and a "Close duplicate tabs" action
 - Chrome sync storage for pinned links
 - Customizable typography, colors, spacing, and background image
 

@@ -190,8 +190,25 @@ select.card-action {
 	width: 5.5rem;
 }
 .tab-table .col-action {
-	width: 4.5rem;
+	width: 9rem;
 	text-align: right;
+}
+.tab-row-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 0.35rem;
+}
+.tab-state {
+	flex: 0 0 auto;
+	padding: 0.05rem 0.45rem;
+	border: 1px dashed rgba(87, 176, 255, 0.4);
+	border-radius: 999px;
+	font-size: 0.7rem;
+	opacity: 0.8;
+}
+.tab-table tr.asleep .link-title,
+.tab-table tr.asleep .link-icon {
+	opacity: 0.6;
 }
 .tab-table td .link-meta {
 	margin: 0;

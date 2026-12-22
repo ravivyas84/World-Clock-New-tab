@@ -56,6 +56,7 @@ HumbleNewTabPage/
 | Store | Purpose |
 |---|---|
 | `localStorage` | appearance/settings, background image data, favicon cache |
+| `chrome.storage.session` | ids of tabs whose titles are known to be fresh (cleared when Chrome restarts) |
 | `chrome.storage.sync` | pinned links |
 
 Pinned links are migrated from the old local key on first load so existing users keep their shortcuts.
@@ -103,6 +104,8 @@ Pinned links are migrated from the old local key on first load so existing users
 | `renderTabsTable()` | Applies `tabsFilter` and renders the tabs table, flat or grouped by domain |
 | `addTabsToGroup()` | Adds tab ids to a new (named) or existing Chrome tab group |
 | `getTabSections()` | Splits rows into domain or tab group sections |
+| `refreshTabTitles()` | Reloads discarded / not-loaded tabs in the background (4 at a time), waits for them to load, then discards them again |
+| `discardTabs()` | Discards tabs one by one; returns their new ids (discarding changes a tab's id) |
 | `closeTabs()` | Closes tab ids (per entry, per domain, selection, duplicates) and refreshes the card |
 | `updateTabSelection()` | Syncs row/heading/header checkboxes and shows the batch actions |
 | `refreshTabsCard()` | Rebuilds the Open tabs card (on render, page shown, after closing duplicates) |

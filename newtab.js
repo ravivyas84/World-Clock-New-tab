@@ -10,6 +10,8 @@ var pinnedFormVisible = false;
 var searchVisible = false;
 var settingsInitialized = false;
 var tabsSelection = {};
+var titleRefresh = null;
+var freshTitleTabIds = {};
 var tabsFilter = { text: '', domain: '', show: 'all', age: 'any', group: '' };
 
 var TAB_SORT_KEYS = ['title', 'url', 'domain', 'group', 'used'];
@@ -27,8 +29,12 @@ var TAB_GROUP_COLORS = {
 var TAB_SHOW_FILTERS = [
 	['all', 'All tabs'],
 	['duplicates', 'Duplicates'],
-	['pinned', 'Pinned']
+	['pinned', 'Pinned'],
+	['asleep', 'Discarded'],
+	['awake', 'Loaded']
 ];
+var TITLE_REFRESH_CONCURRENCY = 4;
+var TITLE_REFRESH_TIMEOUT = 20000;
 var TAB_AGE_FILTERS = [
 	['any', 'Any time'],
 	['hour', 'Used in the last hour'],
@@ -1185,15 +1191,17 @@ function getOpenTabs(callback) {
 				return b.lastAccessed - a.lastAccessed;
 			});
 
-			if (!hasTabGroupsApi()) {
-				callback(entries, null);
-				return;
-			}
-			chrome.tabGroups.query({}, function(result) {
-				var groups = {};
-				for (var g = 0; g < (result || []).length; g++)
-					groups[result[g].id] = result[g];
-				callback(entries, groups);
+			loadFreshTitleTabIds(function() {
+				if (!hasTabGroupsApi()) {
+					callback(entries, null);
+					return;
+				}
+				chrome.tabGroups.query({}, function(result) {
+					var groups = {};
+					for (var g = 0; g < (result || []).length; g++)
+						groups[result[g].id] = result[g];
+					callback(entries, groups);
+				});
 			});
 		});
 	});
@@ -1281,6 +1289,190 @@ function withGroupTabIds(groupId, callback) {
 			return tab.id;
 		}));
 	});
+}
+
+function isTabAsleep(tab) {
+	return !!(tab.discarded || tab.status === 'unloaded');
+}
+
+function isEntryAsleep(entry) {
+	for (var i = 0; i < entry.tabs.length; i++) {
+		if (!isTabAsleep(entry.tabs[i]))
+			return false;
+	}
+	return true;
+}
+
+function canDiscardTab(tab) {
+	return !tab.active && !isTabAsleep(tab);
+}
+
+function tabTitleLooksStale(tab) {
+	var title = (tab.title || '').trim();
+	if (!title)
+		return true;
+	var url = tab.url || tab.pendingUrl || '';
+	return url.replace(/^[a-z][a-z\d+\-.]*:\/\//i, '').indexOf(title.replace(/^[a-z][a-z\d+\-.]*:\/\//i, '')) === 0;
+}
+
+function canUseSessionStorage() {
+	return !!(chrome.storage && chrome.storage.session);
+}
+
+function loadFreshTitleTabIds(callback) {
+	if (!canUseSessionStorage()) {
+		callback();
+		return;
+	}
+	chrome.storage.session.get({ freshTitleTabIds: [] }, function(result) {
+		freshTitleTabIds = {};
+		var ids = (result && result.freshTitleTabIds) || [];
+		for (var i = 0; i < ids.length; i++)
+			freshTitleTabIds[ids[i]] = true;
+		callback();
+	});
+}
+
+function markTitlesFresh(ids, callback) {
+	for (var i = 0; i < ids.length; i++)
+		freshTitleTabIds[ids[i]] = true;
+	if (!canUseSessionStorage()) {
+		if (callback)
+			callback();
+		return;
+	}
+	chrome.storage.session.set({ freshTitleTabIds: Object.keys(freshTitleTabIds).map(Number) }, function() {
+		void chrome.runtime.lastError;
+		if (callback)
+			callback();
+	});
+}
+
+function discardTabsKeepingTitles(ids) {
+	discardTabs(ids, function(newIds) {
+		markTitlesFresh(newIds, refreshTabsCard);
+	});
+}
+
+function getTitleRefreshTargets(entries) {
+	var targets = [];
+	for (var i = 0; i < entries.length; i++) {
+		for (var j = 0; j < entries[i].tabs.length; j++) {
+			var tab = entries[i].tabs[j];
+			if (tab.active || freshTitleTabIds[tab.id])
+				continue;
+			var asleep = isTabAsleep(tab);
+			if (asleep || (tab.frozen && tabTitleLooksStale(tab)))
+				targets.push({ id: tab.id, asleep: asleep });
+		}
+	}
+	return targets;
+}
+
+// Discarding gives a tab a new id; the callback receives the new ids.
+function discardTabs(ids, callback) {
+	var index = 0;
+	var newIds = [];
+	var next = function() {
+		if (index >= ids.length) {
+			if (callback)
+				callback(newIds);
+			return;
+		}
+		chrome.tabs.discard(ids[index++], function(tab) {
+			if (!chrome.runtime.lastError && tab)
+				newIds.push(tab.id);
+			next();
+		});
+	};
+	next();
+}
+
+function waitForTabLoad(tabId, callback) {
+	var started = Date.now();
+	var check = function() {
+		chrome.tabs.get(tabId, function(tab) {
+			if (chrome.runtime.lastError || !tab) {
+				callback(false);
+				return;
+			}
+			if ((tab.status === 'complete' && !tab.discarded) || Date.now() - started > TITLE_REFRESH_TIMEOUT) {
+				setTimeout(function() {
+					callback(true);
+				}, 300);
+				return;
+			}
+			setTimeout(check, 400);
+		});
+	};
+	setTimeout(check, 400);
+}
+
+function updateTitleRefreshButton() {
+	var button = document.querySelector('.tab-refresh-titles');
+	if (!button || !titleRefresh)
+		return;
+	button.disabled = true;
+	button.textContent = 'Refreshing titles ' + titleRefresh.done + '/' + titleRefresh.total + '...';
+}
+
+function refreshTabTitles(targets) {
+	if (titleRefresh || !targets.length)
+		return;
+	var asleepCount = targets.filter(function(target) {
+		return target.asleep;
+	}).length;
+	if (targets.length > 10 && !confirm('Reload ' + tabCountText(targets.length) + ' in the background to refresh their titles?' +
+		(asleepCount ? ' ' + tabCountText(asleepCount) + ' that were discarded will be discarded again afterwards.' : '')))
+		return;
+
+	titleRefresh = { done: 0, total: targets.length };
+	updateTitleRefreshButton();
+
+	var queue = targets.slice(0);
+	var running = 0;
+	var refreshed = [];
+	var finish = function() {
+		titleRefresh = null;
+		markTitlesFresh(refreshed, refreshTabsCard);
+	};
+	var startNext = function() {
+		if (!queue.length) {
+			if (!running)
+				finish();
+			return;
+		}
+		var target = queue.shift();
+		running++;
+		chrome.tabs.reload(target.id, function() {
+			var failed = !!chrome.runtime.lastError;
+			var done = function() {
+				running--;
+				titleRefresh.done++;
+				updateTitleRefreshButton();
+				startNext();
+			};
+			if (failed) {
+				done();
+				return;
+			}
+			waitForTabLoad(target.id, function(loaded) {
+				if (!loaded) {
+					done();
+				} else if (target.asleep) {
+					discardTabs([target.id], function(newIds) {
+						refreshed.push.apply(refreshed, newIds);
+						done();
+					});
+				} else {
+					refreshed.push(target.id);
+					done();
+				}
+			});
+		});
+	};
+	for (var i = 0; i < TITLE_REFRESH_CONCURRENCY; i++)
+		startNext();
 }
 
 function tabCountText(count) {
@@ -1400,6 +1592,10 @@ function tabMatchesFilter(entry) {
 	if (filter.show === 'duplicates' && entry.tabs.length < 2)
 		return false;
 	if (filter.show === 'pinned' && !entry.tab.pinned)
+		return false;
+	if (filter.show === 'asleep' && !isEntryAsleep(entry))
+		return false;
+	if (filter.show === 'awake' && isEntryAsleep(entry))
 		return false;
 	if (filter.group === 'none' && entry.groupIds.length)
 		return false;
@@ -1604,6 +1800,14 @@ function buildTabRow(entry, ui, group, columns) {
 		}
 	};
 	titleWrap.appendChild(anchor);
+	if (isEntryAsleep(entry)) {
+		var state = document.createElement('span');
+		state.className = 'tab-state';
+		state.textContent = entry.tab.discarded ? 'Discarded' : 'Not loaded';
+		state.title = 'Unloaded from memory. It reloads when you switch to it.';
+		titleWrap.appendChild(state);
+		row.classList.add('asleep');
+	}
 	if (count > 1) {
 		var badge = document.createElement('span');
 		badge.className = 'link-count';
@@ -1637,7 +1841,25 @@ function buildTabRow(entry, ui, group, columns) {
 		event.stopPropagation();
 		closeTabs(getTabIds([entry]));
 	};
-	row.appendChild(buildTabCell('col-action', action));
+	var discardIds = getTabIds([entry], canDiscardTab);
+	var discard = document.createElement('button');
+	discard.type = 'button';
+	discard.className = 'item-action';
+	discard.textContent = 'Discard';
+	discard.disabled = !discardIds.length;
+	discard.title = discardIds.length ?
+		'Unload from memory (' + tabCountText(discardIds.length) + '). It stays in the tab strip and reloads when you switch to it.' :
+		(isEntryAsleep(entry) ? 'Already discarded' : 'The tab you are viewing can\'t be discarded');
+	discard.onclick = function(event) {
+		event.preventDefault();
+		event.stopPropagation();
+		discardTabsKeepingTitles(discardIds);
+	};
+	var actionWrap = document.createElement('div');
+	actionWrap.className = 'tab-row-actions';
+	actionWrap.appendChild(discard);
+	actionWrap.appendChild(action);
+	row.appendChild(buildTabCell('col-action', actionWrap));
 
 	row.onclick = function(event) {
 		if (event.target.tagName !== 'INPUT')
@@ -1946,6 +2168,12 @@ function buildTabBatchActions(entries, groups, ui) {
 	});
 	batch.appendChild(ui.closeSelected);
 
+	batch.appendChild(buildCardAction('Discard', function() {
+		var ids = getTabIds(getSelectedTabEntries(entries), canDiscardTab);
+		tabsSelection = {};
+		discardTabsKeepingTitles(ids);
+	}, 'Unload the selected tabs from memory'));
+
 	if (groups) {
 		var groupOptions = [['', 'Add to group...'], ['new', 'New group...']];
 		var usedGroups = getUsedTabGroups(entries, groups);
@@ -1992,6 +2220,18 @@ function renderTabsCard(entries, groups) {
 		ui.normal.appendChild(buildCardAction('Close duplicate tabs', function() {
 			closeTabs(duplicateIds);
 		}, 'Close ' + duplicateIds.length + (duplicateIds.length === 1 ? ' duplicate tab' : ' duplicate tabs') + ', keeping pinned and most recently used ones'));
+	}
+	var refreshTargets = entries ? getTitleRefreshTargets(entries) : [];
+	if (refreshTargets.length || titleRefresh) {
+		var refreshButton = buildCardAction('Refresh titles (' + refreshTargets.length + ')', function() {
+			refreshTabTitles(refreshTargets);
+		}, 'Reload discarded and not-yet-loaded tabs in the background to fetch their titles, then discard them again');
+		refreshButton.classList.add('tab-refresh-titles');
+		ui.normal.appendChild(refreshButton);
+		if (titleRefresh) {
+			refreshButton.disabled = true;
+			refreshButton.textContent = 'Refreshing titles ' + titleRefresh.done + '/' + titleRefresh.total + '...';
+		}
 	}
 	if (entries && !groups && chrome.permissions && chrome.tabs.group) {
 		ui.normal.appendChild(buildCardAction('Enable tab groups', function() {
