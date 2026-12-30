@@ -19,6 +19,7 @@ This project was initially inspired by Humble New Tab.
 - Most visited links (tiles) filtered to exclude pinned items
 - Optional Open tabs table (Settings > Content): sortable columns (last used by default), filters for text, domain, duplicates/pinned and last used, duplicates merged with a "×N" badge, grouping by domain or Chrome tab group, checkboxes for batch close / add to group / remove from group, tab group management (rename, color, collapse, ungroup, close), Discard (unload) per tab or for a selection, "Refresh titles" for discarded tabs after a restart, and a "Close duplicate tabs" action
 - Keep toggle for tab groups: a kept group and its tabs stay listed after you close them and can be reopened; toggle single tabs off to leave them out
+- Bookmark star on every link: filled if it is already bookmarked, otherwise click it to add the link to Other bookmarks
 - Chrome sync storage for pinned links
 - Customizable typography, colors, spacing, and background image
 

@@ -8,6 +8,8 @@ var BOOKMARK_SEARCH_LIMIT = 24;
 
 var pinnedFormVisible = false;
 var searchVisible = false;
+var bookmarkedUrls = null;
+var bookmarkReloadTimer = null;
 var settingsInitialized = false;
 var tabsSelection = {};
 var titleRefresh = null;
@@ -931,6 +933,77 @@ function buildCard(title, meta, action) {
 	return card;
 }
 
+function normalizeUrl(url) {
+	try {
+		return new URL(url).href;
+	} catch (e) {
+		return url;
+	}
+}
+
+function updateBookmarkStar(star) {
+	var url = star.getAttribute('data-url');
+	var bookmarked = !!bookmarkedUrls && bookmarkedUrls.has(url);
+	star.hidden = !bookmarkedUrls;
+	star.classList.toggle('bookmarked', bookmarked);
+	star.textContent = bookmarked ? '\u2605' : '\u2606';
+	star.title = bookmarked ? 'Already in your bookmarks' : 'Bookmark this link (saved to Other bookmarks)';
+	star.setAttribute('aria-label', star.title);
+	star.setAttribute('aria-disabled', String(bookmarked));
+}
+
+function buildBookmarkStar(title, url) {
+	var star = document.createElement('button');
+	star.type = 'button';
+	star.className = 'bookmark-star';
+	star.setAttribute('data-url', normalizeUrl(url));
+	star.onclick = function(event) {
+		event.preventDefault();
+		event.stopPropagation();
+		if (!bookmarkedUrls || bookmarkedUrls.has(star.getAttribute('data-url')))
+			return;
+		chrome.bookmarks.create({ title: title || titleFromUrl(url), url: url }, function() {
+			var error = chrome.runtime.lastError;
+			if (error)
+				alert(error.message);
+			loadBookmarkedUrls();
+		});
+	};
+	updateBookmarkStar(star);
+	return star;
+}
+
+function loadBookmarkedUrls() {
+	if (!chrome.bookmarks)
+		return;
+	chrome.bookmarks.getTree(function(tree) {
+		if (chrome.runtime.lastError)
+			return;
+		bookmarkedUrls = new Set();
+		var visit = function(node) {
+			if (node.url)
+				bookmarkedUrls.add(normalizeUrl(node.url));
+			(node.children || []).forEach(visit);
+		};
+		tree.forEach(visit);
+		document.querySelectorAll('.bookmark-star').forEach(updateBookmarkStar);
+	});
+}
+
+// Stars stay current when bookmarks change elsewhere, such as Ctrl+D or another window.
+function watchBookmarks() {
+	if (!chrome.bookmarks)
+		return;
+	var reload = function() {
+		clearTimeout(bookmarkReloadTimer);
+		bookmarkReloadTimer = setTimeout(loadBookmarkedUrls, 200);
+	};
+	chrome.bookmarks.onCreated.addListener(reload);
+	chrome.bookmarks.onRemoved.addListener(reload);
+	chrome.bookmarks.onChanged.addListener(reload);
+	loadBookmarkedUrls();
+}
+
 function buildLinkItem(link, type) {
 	var item = document.createElement('div');
 	item.className = 'link-item';
@@ -964,6 +1037,7 @@ function buildLinkItem(link, type) {
 	};
 
 	item.appendChild(anchor);
+	item.appendChild(buildBookmarkStar(link.title, link.url));
 
 	var action = document.createElement('button');
 	action.type = 'button';
@@ -1885,6 +1959,7 @@ function buildTabRow(entry, ui, group, columns) {
 		badge.textContent = '\u00D7' + count;
 		titleWrap.appendChild(badge);
 	}
+	titleWrap.appendChild(buildBookmarkStar(entry.title, entry.url));
 	titleCell.appendChild(titleWrap);
 	row.appendChild(titleCell);
 
@@ -2006,6 +2081,7 @@ function buildKeptTabRow(saved, item, columns) {
 	state.textContent = 'Saved';
 	state.title = 'Not open in this group. Click to open it.';
 	titleWrap.appendChild(state);
+	titleWrap.appendChild(buildBookmarkStar(item.title, item.url));
 	row.appendChild(buildTabCell('col-title', titleWrap));
 
 	row.appendChild(buildTabCell('col-url', subtitleFromUrl(item.url)));
@@ -2956,6 +3032,8 @@ byId('search_input').addEventListener('input', function() {
 	applySearchFilter(this.value);
 	renderBookmarkResults(this.value);
 });
+
+watchBookmarks();
 
 byId('search_close').addEventListener('click', function() {
 	showSearch(false);

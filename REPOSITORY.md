@@ -1,6 +1,6 @@
 # World Clock New tab - Repository Documentation
 
-> **Version:** 1.30.0 | **License:** MIT
+> **Version:** 1.31.0 | **License:** MIT
 
 ## Overview
 
@@ -103,6 +103,7 @@ Pinned links are migrated from the old local key on first load so existing users
 | Function | Purpose |
 |---|---|
 | `renderBookmarkResults()` | Shows `chrome.bookmarks.search()` matches for the `/` search as a tile card |
+| `buildBookmarkStar()` | Star on tiles and tab rows: shows whether the URL is bookmarked, or bookmarks it |
 | `renderMain()` | Builds the Pinned, Most Visited and optional Open tabs cards |
 | `renderPinnedCard()` | Renders pinned shortcuts |
 | `renderTopCard()` | Renders filtered top sites |
@@ -136,6 +137,7 @@ There is no automated test suite. Validate changes by:
 7. Editing timezone settings and confirming the top cards update.
 8. Confirming sync-backed pinned links survive reloads.
 9. Keeping a tab group, toggling one of its tabs off, closing the group, restarting Chrome, and reopening it.
+10. Checking the bookmark star on tiles and tab rows, bookmarking a link, and removing that bookmark in Chrome.
 
 ## Constraints
 

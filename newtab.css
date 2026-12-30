@@ -492,6 +492,39 @@ input.keep-toggle[type="checkbox"]:focus-visible {
 	opacity: 1;
 	pointer-events: auto;
 }
+.bookmark-star {
+	flex: 0 0 auto;
+	padding: 0 0.15rem;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-size: 1rem;
+	line-height: 1;
+	opacity: 0.45;
+	cursor: pointer;
+}
+.bookmark-star:hover,
+.bookmark-star:focus-visible {
+	opacity: 1;
+}
+.bookmark-star.bookmarked {
+	color: #e8a600;
+	opacity: 1;
+	cursor: default;
+}
+.tile-grid .bookmark-star {
+	position: absolute;
+	top: 0.65rem;
+	left: 2.1rem;
+}
+.tile-grid .bookmark-star:not(.bookmarked) {
+	opacity: 0;
+}
+.tile-grid .link-item:hover .bookmark-star:not(.bookmarked),
+.tile-grid .link-item:focus-within .bookmark-star:not(.bookmarked) {
+	opacity: 0.6;
+}
 .tile-grid .empty-state {
 	grid-column: 1 / -1;
 }
