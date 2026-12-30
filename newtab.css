@@ -113,6 +113,16 @@ body::before {
 	color: #000;
 	background-color: #e4f4ff;
 }
+.tab-table tr.link-item:focus {
+	outline: none;
+}
+.tab-table tr.link-item:focus td {
+	background-color: #e4f4ff;
+	color: #000;
+}
+.tab-table tr.link-item:focus td:first-child {
+	box-shadow: inset 3px 0 0 #1a73e8;
+}
 .tab-table tr.link-item.selected td {
 	background-color: rgba(87, 176, 255, 0.12);
 }

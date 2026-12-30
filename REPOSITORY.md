@@ -1,6 +1,6 @@
 # World Clock New tab - Repository Documentation
 
-> **Version:** 1.31.0 | **License:** MIT
+> **Version:** 1.32.0 | **License:** MIT
 
 ## Overview
 
@@ -117,6 +117,7 @@ Pinned links are migrated from the old local key on first load so existing users
 | `discardTabs()` | Discards tabs one by one; returns their new ids (discarding changes a tab's id) |
 | `closeTabs()` | Closes tab ids (per entry, per domain, selection, duplicates) and refreshes the card |
 | `updateTabSelection()` | Syncs row/heading/header checkboxes and shows the batch actions |
+| `handleTabRowKey()` | Keyboard control of the tab rows |
 | `refreshTabsCard()` | Rebuilds the Open tabs card (on render, page shown, after closing duplicates) |
 | `renderTimezones()` | Builds the world clock card row |
 | `tzUpdateAll()` | Updates all visible timezone cards |
@@ -138,6 +139,7 @@ There is no automated test suite. Validate changes by:
 8. Confirming sync-backed pinned links survive reloads.
 9. Keeping a tab group, toggling one of its tabs off, closing the group, restarting Chrome, and reopening it.
 10. Checking the bookmark star on tiles and tab rows, bookmarking a link, and removing that bookmark in Chrome.
+11. Moving through the tab rows with Up/Down, then Space, Enter and Shift+Enter.
 
 ## Constraints
 

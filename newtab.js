@@ -1900,6 +1900,7 @@ function buildTabRow(entry, ui, group, columns) {
 
 	var row = document.createElement('tr');
 	row.className = 'link-item';
+	makeRowNavigable(row, entry.url, entry.url);
 	row.setAttribute('data-search', (entry.title + ' ' + entry.url).toLowerCase());
 
 	var tooltip = [entry.title, entry.url];
@@ -2058,6 +2059,7 @@ function getSavedSections(ui, shownSections) {
 function buildKeptTabRow(saved, item, columns) {
 	var row = document.createElement('tr');
 	row.className = 'link-item asleep';
+	makeRowNavigable(row, 'saved:' + item.id, item.url);
 	row.setAttribute('data-search', (item.title + ' ' + item.url).toLowerCase());
 	row.title = item.title + '\n' + item.url;
 	row.appendChild(buildTabCell('col-select'));
@@ -2520,7 +2522,7 @@ function renderTabsCard(entries, groups, kept) {
 	var tabCount = entries ? countTabs(entries) : 0;
 
 	var card = buildCard('Open tabs', tabCount ?
-		tabCountText(tabCount) + ' open. Click a column to sort.' :
+		tabCountText(tabCount) + ' open. Click a column to sort. Keys: \u2191 \u2193 move, Space select, Enter open, Shift+Enter open in a new tab.' :
 		'Switch to a tab you already have open.', actions);
 	card.classList.add('tabs-card');
 	card.tabsUi = ui;
@@ -2543,6 +2545,88 @@ function renderTabsCard(entries, groups, kept) {
 	return card;
 }
 
+function makeRowNavigable(row, key, url) {
+	row.tabIndex = -1;
+	row.setAttribute('data-key', key);
+	row.setAttribute('data-url', url);
+}
+
+function getTabRows() {
+	return Array.prototype.slice.call(document.querySelectorAll('.tabs-card tr.link-item:not(.search-hidden)'));
+}
+
+function focusTabRow(row) {
+	row.focus({ preventScroll: true });
+	row.scrollIntoView({ block: 'nearest' });
+}
+
+// Keeps the keyboard position when the card is rebuilt. If the row is gone, its neighbour gets it.
+function rememberTabRow() {
+	var row = document.activeElement;
+	var index = getTabRows().indexOf(row);
+	if (index === -1)
+		return function() {};
+	var key = row.getAttribute('data-key');
+	return function() {
+		var rows = getTabRows();
+		var target = rows.find(function(candidate) {
+			return candidate.getAttribute('data-key') === key;
+		}) || rows[Math.min(index, rows.length - 1)];
+		if (target)
+			target.focus({ preventScroll: true });
+	};
+}
+
+// Up/Down move through the tab rows, Space selects, Enter opens, Shift+Enter opens a new tab.
+function handleTabRowKey(event) {
+	if (event.ctrlKey || event.altKey || event.metaKey)
+		return false;
+	var target = event.target;
+
+	if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !event.shiftKey) {
+		if (/^(SELECT|TEXTAREA)$/.test(target.tagName) || (target.tagName === 'INPUT' &&
+			target.id !== 'search_input' && !target.matches('.tab-filter-text, .link-select, .keep-toggle')))
+			return false;
+		var rows = getTabRows();
+		if (!rows.length)
+			return false;
+		var index = rows.indexOf(target.closest('tr.link-item'));
+		if (event.key === 'ArrowDown')
+			index = Math.min(index + 1, rows.length - 1);
+		else if (index === -1)
+			return false;
+		else
+			index = Math.max(index - 1, 0);
+		focusTabRow(rows[index]);
+		return true;
+	}
+
+	// Leave buttons and links inside a row to handle their own keys.
+	if (!target.matches('.tabs-card tr.link-item'))
+		return false;
+	if (event.key === ' ') {
+		var box = target.querySelector('.link-select');
+		if (box && !event.repeat)
+			box.click();
+		return true;
+	}
+	if (event.key === 'Enter') {
+		if (event.repeat)
+			return true;
+		if (event.shiftKey) {
+			chrome.tabs.create({ url: target.getAttribute('data-url') }, function() {
+				var error = chrome.runtime.lastError;
+				if (error)
+					alert(error.message);
+			});
+		} else {
+			target.click();
+		}
+		return true;
+	}
+	return false;
+}
+
 function refreshTabsCard() {
 	var main = byId('main');
 	var placeholder = main.querySelector('.tabs-card');
@@ -2552,9 +2636,11 @@ function refreshTabsCard() {
 	getOpenTabs(function(entries, groups, kept) {
 		if (placeholder.parentNode !== main)
 			return;
+		var restoreRow = rememberTabRow();
 		main.replaceChild(renderTabsCard(entries, groups, kept), placeholder);
 		if (searchVisible)
 			applySearchFilter(byId('search_input').value);
+		restoreRow();
 	});
 }
 
@@ -3001,6 +3087,11 @@ document.addEventListener('mousedown', function() {
 
 document.addEventListener('keydown', function(event) {
 	document.body.classList.remove('hide-focus');
+
+	if (handleTabRowKey(event)) {
+		event.preventDefault();
+		return;
+	}
 
 	var tag = event.target.tagName;
 	if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
