@@ -1200,7 +1200,16 @@ function getOpenTabs(callback) {
 					var groups = {};
 					for (var g = 0; g < (result || []).length; g++)
 						groups[result[g].id] = result[g];
-					callback(entries, groups);
+					if (!SavedGroups.isAvailable()) {
+						callback(entries, groups, null);
+						return;
+					}
+					SavedGroups.sync().then(function(kept) {
+						callback(entries, groups, kept);
+					}, function(error) {
+						console.error(error);
+						callback(entries, groups, null);
+					});
 				});
 			});
 		});
@@ -1289,6 +1298,68 @@ function withGroupTabIds(groupId, callback) {
 			return tab.id;
 		}));
 	});
+}
+
+function afterKeptChange(promise) {
+	promise.catch(function(error) {
+		alert(error.message);
+	}).then(refreshTabsCard);
+}
+
+function getKeptGroup(kept, groupId) {
+	if (!kept)
+		return null;
+	for (var i = 0; i < kept.groups.length; i++) {
+		var link = kept.links[kept.groups[i].id];
+		if (link && link.groupId === groupId)
+			return kept.groups[i];
+	}
+	return null;
+}
+
+function getKeptItems(kept, saved, entry) {
+	var tabs = kept.links[saved.id].tabs;
+	return saved.tabs.filter(function(item) {
+		return entry.tabs.some(function(tab) {
+			return tabs[tab.id] === item.id;
+		});
+	});
+}
+
+function buildKeepToggle(label, title, checked, onchange) {
+	var toggle = document.createElement('input');
+	toggle.type = 'checkbox';
+	toggle.className = 'keep-toggle';
+	toggle.setAttribute('role', 'switch');
+	toggle.setAttribute('aria-label', label);
+	toggle.title = title;
+	toggle.checked = checked;
+	toggle.onchange = function() {
+		onchange(toggle.checked);
+	};
+	return toggle;
+}
+
+function buildGroupKeepToggle(group, saved, kept) {
+	var label = document.createElement('label');
+	label.className = 'keep-label';
+	label.appendChild(buildKeepToggle('Keep group ' + tabGroupLabel(group || saved),
+		saved ? 'Turn off to forget the saved copy of this group' : 'Keep this group and its tabs after they are closed',
+		!!saved, function(on) {
+			if (on) {
+				afterKeptChange(SavedGroups.keep(group.id));
+				return;
+			}
+			var closed = SavedGroups.getClosedItems(kept, saved).length;
+			if (closed && !confirm('Stop keeping "' + tabGroupLabel(saved) + '"? ' + tabCountText(closed) + ' that ' +
+				(closed === 1 ? 'is' : 'are') + ' not open will be forgotten.')) {
+				refreshTabsCard();
+				return;
+			}
+			afterKeptChange(SavedGroups.forget(saved.id));
+		}));
+	label.appendChild(document.createTextNode('Keep'));
+	return label;
 }
 
 function isTabAsleep(tab) {
@@ -1857,6 +1928,19 @@ function buildTabRow(entry, ui, group, columns) {
 	};
 	var actionWrap = document.createElement('div');
 	actionWrap.className = 'tab-row-actions';
+	var saved = entryGroup && getKeptGroup(ui.kept, entryGroup.id);
+	var keptItems = saved ? getKeptItems(ui.kept, saved, entry) : [];
+	if (keptItems.length) {
+		actionWrap.appendChild(buildKeepToggle('Keep ' + entry.title + ' in ' + tabGroupLabel(saved),
+			'Keep this tab in the saved group after it is closed',
+			keptItems.some(function(item) {
+				return !item.off;
+			}), function(on) {
+				afterKeptChange(SavedGroups.setTabsKept(saved.id, keptItems.map(function(item) {
+					return item.id;
+				}), on));
+			}));
+	}
 	actionWrap.appendChild(discard);
 	actionWrap.appendChild(action);
 	row.appendChild(buildTabCell('col-action', actionWrap));
@@ -1864,6 +1948,84 @@ function buildTabRow(entry, ui, group, columns) {
 	row.onclick = function(event) {
 		if (event.target.tagName !== 'INPUT')
 			switchToTab(entry.tab);
+	};
+	return row;
+}
+
+function getClosedKeptItems(ui, saved) {
+	if (tabsFilter.show !== 'all' || tabsFilter.age !== 'any')
+		return [];
+	var text = tabsFilter.text.trim().toLowerCase();
+	return SavedGroups.getClosedItems(ui.kept, saved).filter(function(item) {
+		return (!tabsFilter.domain || tabDomain(item.url) === tabsFilter.domain) &&
+			(!text || (item.title + ' ' + item.url).toLowerCase().indexOf(text) > -1);
+	});
+}
+
+// Kept groups that need their own section: they have saved tabs that no shown section lists.
+function getSavedSections(ui, shownSections) {
+	if (!ui.kept)
+		return [];
+	return ui.kept.groups.filter(function(saved) {
+		var link = ui.kept.links[saved.id];
+		if (tabsFilter.group && !(link && String(link.groupId) === tabsFilter.group))
+			return false;
+		if (link && shownSections.some(function(section) {
+			return section.group && section.group.id === link.groupId;
+		}))
+			return false;
+		return getClosedKeptItems(ui, saved).length || (!link && !isTabFilterActive());
+	}).map(function(saved) {
+		return { name: tabGroupLabel(saved), kept: saved, entries: [] };
+	});
+}
+
+function buildKeptTabRow(saved, item, columns) {
+	var row = document.createElement('tr');
+	row.className = 'link-item asleep';
+	row.setAttribute('data-search', (item.title + ' ' + item.url).toLowerCase());
+	row.title = item.title + '\n' + item.url;
+	row.appendChild(buildTabCell('col-select'));
+
+	var open = function(event) {
+		event.preventDefault();
+		event.stopPropagation();
+		afterKeptChange(SavedGroups.open(saved.id, item.id));
+	};
+	var titleWrap = document.createElement('div');
+	titleWrap.className = 'tab-title';
+	titleWrap.appendChild(getIcon(item.url, true));
+	var anchor = document.createElement('a');
+	anchor.className = 'link-title';
+	anchor.href = item.url;
+	anchor.textContent = item.title;
+	anchor.onclick = open;
+	titleWrap.appendChild(anchor);
+	var state = document.createElement('span');
+	state.className = 'tab-state';
+	state.textContent = 'Saved';
+	state.title = 'Not open in this group. Click to open it.';
+	titleWrap.appendChild(state);
+	row.appendChild(buildTabCell('col-title', titleWrap));
+
+	row.appendChild(buildTabCell('col-url', subtitleFromUrl(item.url)));
+	if (columns.domain)
+		row.appendChild(buildTabCell('col-domain', tabDomain(item.url)));
+	if (columns.group)
+		row.appendChild(buildTabCell('col-group', buildTabGroupChip(saved)));
+	row.appendChild(buildTabCell('col-time', ''));
+
+	var actions = document.createElement('div');
+	actions.className = 'tab-row-actions';
+	actions.appendChild(buildKeepToggle('Keep ' + item.title + ' in ' + tabGroupLabel(saved),
+		'Turn off to remove this saved tab from the group', true, function() {
+			afterKeptChange(SavedGroups.setTabsKept(saved.id, [item.id], false));
+		}));
+	actions.appendChild(buildHeadingAction('Open', 'Open this tab in its group', open));
+	row.appendChild(buildTabCell('col-action', actions));
+	row.onclick = function(event) {
+		if (event.target.tagName !== 'INPUT')
+			open(event);
 	};
 	return row;
 }
@@ -1878,7 +2040,18 @@ function buildHeadingAction(text, title, onclick) {
 	return action;
 }
 
-function buildTabGroupHeadingActions(group, heading) {
+function buildTabGroupHeadingActions(group, heading, kept) {
+	var saved = getKeptGroup(kept, group.id);
+	if (kept)
+		heading.appendChild(buildGroupKeepToggle(group, saved, kept));
+	if (saved) {
+		var closedCount = SavedGroups.getClosedItems(kept, saved).length;
+		if (closedCount) {
+			heading.appendChild(buildHeadingAction('Open saved (' + closedCount + ')', 'Open the saved tabs that are not open in this group', function() {
+				afterKeptChange(SavedGroups.open(saved.id));
+			}));
+		}
+	}
 	heading.appendChild(buildHeadingAction('Rename', 'Rename this tab group', function() {
 		var title = prompt('Rename tab group:', group.title || '');
 		if (title !== null)
@@ -1905,7 +2078,8 @@ function buildTabGroupHeadingActions(group, heading) {
 
 	heading.appendChild(buildHeadingAction('Close group', 'Close every tab in this group', function() {
 		withGroupTabIds(group.id, function(ids) {
-			if (confirm('Close ' + tabCountText(ids.length) + ' in "' + tabGroupLabel(group) + '"?'))
+			if (confirm('Close ' + tabCountText(ids.length) + ' in "' + tabGroupLabel(group) + '"?' +
+				(saved ? ' The group stays saved here.' : '')))
 				closeTabs(ids);
 		});
 	}));
@@ -1925,19 +2099,24 @@ function buildTabSection(section, ui, columns) {
 	var heading = document.createElement('div');
 	heading.className = 'list-heading';
 
-	var box = buildTabCheckbox('Select all tabs in ' + section.name);
-	uiGroup.box = box;
-	box.onchange = function() {
-		setTabsSelected(getVisibleTabItems(ui, uiGroup), box.checked, ui);
-	};
-	heading.appendChild(box);
-	ui.groups.push(uiGroup);
+	if (section.entries.length) {
+		var box = buildTabCheckbox('Select all tabs in ' + section.name);
+		uiGroup.box = box;
+		box.onchange = function() {
+			setTabsSelected(getVisibleTabItems(ui, uiGroup), box.checked, ui);
+		};
+		heading.appendChild(box);
+		ui.groups.push(uiGroup);
+	}
+
+	var saved = section.kept || (section.group && getKeptGroup(ui.kept, section.group.id));
+	var closedItems = saved ? getClosedKeptItems(ui, saved) : [];
 
 	var nameEl = document.createElement('span');
 	nameEl.className = 'list-heading-name';
-	if (section.group) {
-		nameEl.appendChild(buildTabGroupChip(section.group));
-		if (section.group.collapsed) {
+	if (section.group || section.kept) {
+		nameEl.appendChild(buildTabGroupChip(section.group || section.kept));
+		if (section.group && section.group.collapsed) {
 			var state = document.createElement('span');
 			state.className = 'tab-group-state';
 			state.textContent = 'collapsed';
@@ -1949,11 +2128,19 @@ function buildTabSection(section, ui, columns) {
 	heading.appendChild(nameEl);
 
 	var countEl = document.createElement('span');
-	countEl.textContent = tabCountText(tabCount);
+	countEl.textContent = section.kept ? tabCountText(closedItems.length) + ' saved' :
+		tabCountText(tabCount) + (closedItems.length ? ' + ' + closedItems.length + ' saved' : '');
 	heading.appendChild(countEl);
 
-	if (section.group) {
-		buildTabGroupHeadingActions(section.group, heading);
+	if (section.kept) {
+		heading.appendChild(buildGroupKeepToggle(null, saved, ui.kept));
+		if (SavedGroups.getClosedItems(ui.kept, saved).length) {
+			heading.appendChild(buildHeadingAction(ui.kept.links[saved.id] ? 'Open saved' : 'Open group', 'Open all saved tabs of this group', function() {
+				afterKeptChange(SavedGroups.open(saved.id));
+			}));
+		}
+	} else if (section.group) {
+		buildTabGroupHeadingActions(section.group, heading, ui.kept);
 	} else if (section.domain) {
 		heading.appendChild(buildHeadingAction('Close all', 'Close all ' + tabCountText(tabCount) + ' from ' + section.name, function() {
 			if (tabCount > 1 && !confirm('Close ' + tabCountText(tabCount) + ' from ' + section.name + '?'))
@@ -1968,6 +2155,8 @@ function buildTabSection(section, ui, columns) {
 
 	for (var j = 0; j < section.entries.length; j++)
 		body.appendChild(buildTabRow(section.entries[j], ui, uiGroup, columns));
+	for (var c = 0; c < closedItems.length; c++)
+		body.appendChild(buildKeptTabRow(saved, closedItems[c], columns));
 	return body;
 }
 
@@ -2108,13 +2297,15 @@ function renderTabsTable(target, entries, ui, filters) {
 	filters.count.textContent = active ? countTabs(filtered) + ' of ' + tabCountText(countTabs(entries)) : '';
 	filters.clear.style.display = active ? '' : 'none';
 
-	if (!filtered.length) {
+	var grouping = getTabGrouping(ui.tabGroups);
+	var sections = grouping === 'none' ? [] : getTabSections(filtered, grouping, ui.tabGroups);
+	sections = sections.concat(getSavedSections(ui, sections));
+	if (!filtered.length && !sections.length) {
 		target.appendChild(buildEmptyState('No tabs match these filters.'));
 		updateTabSelection(ui);
 		return;
 	}
 
-	var grouping = getTabGrouping(ui.tabGroups);
 	var columns = {
 		domain: grouping !== 'domain',
 		group: grouping !== 'tabgroup' && getUsedTabGroups(entries, ui.tabGroups).length > 0
@@ -2130,11 +2321,9 @@ function renderTabsTable(target, entries, ui, filters) {
 		for (var n = 0; n < filtered.length; n++)
 			body.appendChild(buildTabRow(filtered[n], ui, null, columns));
 		table.appendChild(body);
-	} else {
-		var sections = getTabSections(filtered, grouping, ui.tabGroups);
-		for (var k = 0; k < sections.length; k++)
-			table.appendChild(buildTabSection(sections[k], ui, columns));
 	}
+	for (var k = 0; k < sections.length; k++)
+		table.appendChild(buildTabSection(sections[k], ui, columns));
 
 	target.appendChild(table);
 	if (searchVisible)
@@ -2208,8 +2397,8 @@ function buildTabBatchActions(entries, groups, ui) {
 	return batch;
 }
 
-function renderTabsCard(entries, groups) {
-	var ui = { items: [], groups: [], entries: entries || [], tabGroups: groups };
+function renderTabsCard(entries, groups, kept) {
+	var ui = { items: [], groups: [], entries: entries || [], tabGroups: groups, kept: kept };
 	var actions = document.createElement('div');
 	actions.className = 'card-actions';
 
@@ -2260,7 +2449,7 @@ function renderTabsCard(entries, groups) {
 	card.classList.add('tabs-card');
 	card.tabsUi = ui;
 
-	if (!entries || !entries.length) {
+	if (!entries || (!entries.length && !(kept && kept.groups.length))) {
 		card.appendChild(buildEmptyState(!entries ?
 			(chrome.tabs ? 'Loading tabs...' : 'Open tabs are unavailable.') :
 			'No other tabs are open.'));
@@ -2284,10 +2473,10 @@ function refreshTabsCard() {
 	if (!placeholder || !chrome.tabs)
 		return;
 
-	getOpenTabs(function(entries, groups) {
+	getOpenTabs(function(entries, groups, kept) {
 		if (placeholder.parentNode !== main)
 			return;
-		main.replaceChild(renderTabsCard(entries, groups), placeholder);
+		main.replaceChild(renderTabsCard(entries, groups, kept), placeholder);
 		if (searchVisible)
 			applySearchFilter(byId('search_input').value);
 	});

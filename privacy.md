@@ -8,6 +8,7 @@ World Clock New tab does not collect, transmit, sell, or share your personal dat
 - `chrome.bookmarks` to show bookmark matches in the search bar
 - `chrome.tabs` to list and switch to your open tabs (optional Open tabs card; incognito tabs are never shown)
 - `chrome.tabGroups` (optional, only if you allow it) to show and manage your tab groups
+- `chrome.storage.local` to store the names, colors, tab titles and URLs of tab groups you choose to keep, on this device only (deleted when you turn off Keep). A background script keeps these copies up to date
 - `chrome.storage.sync` to sync pinned links across Chrome
 - `localStorage` to store local appearance and interface settings
 - Chrome's built-in favicon support to show site icons

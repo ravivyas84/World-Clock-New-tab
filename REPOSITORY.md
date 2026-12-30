@@ -1,6 +1,6 @@
 # World Clock New tab - Repository Documentation
 
-> **Version:** 1.29.0 | **License:** MIT
+> **Version:** 1.30.0 | **License:** MIT
 
 ## Overview
 
@@ -30,6 +30,7 @@ HumbleNewTabPage/
 ├── newtab.html
 ├── newtab.css
 ├── newtab.js
+├── saved-groups.js
 ├── README.md
 ├── REPOSITORY.md
 ├── PLAN.md
@@ -56,7 +57,8 @@ HumbleNewTabPage/
 | Store | Purpose |
 |---|---|
 | `localStorage` | appearance/settings, background image data, favicon cache |
-| `chrome.storage.session` | ids of tabs whose titles are known to be fresh (cleared when Chrome restarts) |
+| `chrome.storage.local` | kept tab groups |
+| `chrome.storage.session` | ids of tabs whose titles are known to be fresh; links between kept groups and live tab/group ids (cleared when Chrome restarts) |
 | `chrome.storage.sync` | pinned links |
 
 Pinned links are migrated from the old local key on first load so existing users keep their shortcuts.
@@ -89,6 +91,12 @@ Pinned links are migrated from the old local key on first load so existing users
 - manages timezone picker behavior and auto-filled labels
 - persists pinned links to sync storage
 - reacts to sync changes
+
+### `saved-groups.js`
+
+- stores kept tab groups; loaded by the page and also run as the background service worker
+- `SavedGroups.sync()` merges live groups into the saved copies; after a restart it matches groups by name plus a shared URL
+- `SavedGroups.open()` reopens the closed tabs of a kept group
 
 ## Important Functions
 
@@ -127,10 +135,11 @@ There is no automated test suite. Validate changes by:
 6. Enabling Open tabs in Settings, checking order, duplicate badges, domain grouping, filters, switching, closing one entry, a domain, a selection, and duplicates.
 7. Editing timezone settings and confirming the top cards update.
 8. Confirming sync-backed pinned links survive reloads.
+9. Keeping a tab group, toggling one of its tabs off, closing the group, restarting Chrome, and reopening it.
 
 ## Constraints
 
 - No bundler or framework
 - No external backend
 - Minimal dependencies and direct browser API usage
-- All behavior should remain understandable from a single JS entry file
+- All behavior should remain understandable from `newtab.js` and `saved-groups.js`

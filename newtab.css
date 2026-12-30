@@ -178,7 +178,7 @@ select.card-action {
 	margin: 0;
 }
 .tab-table .col-title {
-	width: 32%;
+	width: 26%;
 }
 .tab-table .col-domain {
 	width: 11%;
@@ -190,8 +190,51 @@ select.card-action {
 	width: 5.5rem;
 }
 .tab-table .col-action {
-	width: 9rem;
+	width: 11.5rem;
 	text-align: right;
+}
+input.keep-toggle[type="checkbox"] {
+	appearance: none;
+	flex: 0 0 auto;
+	position: relative;
+	width: 1.7rem;
+	min-width: 1.7rem;
+	height: 1rem;
+	margin: 0;
+	padding: 0;
+	align-self: center;
+	border: 0;
+	border-radius: 999px;
+	background: rgba(120, 130, 145, 0.45);
+	cursor: pointer;
+	transition: background 0.15s;
+}
+input.keep-toggle[type="checkbox"]::after {
+	content: '';
+	position: absolute;
+	inset: 0.15rem auto auto 0.15rem;
+	transform: none;
+	width: 0.7rem;
+	height: 0.7rem;
+	border-radius: 50%;
+	background: #fff;
+	transition: transform 0.15s;
+}
+input.keep-toggle[type="checkbox"]:checked {
+	background: #1a73e8;
+}
+input.keep-toggle[type="checkbox"]:checked::after {
+	transform: translateX(0.7rem);
+}
+input.keep-toggle[type="checkbox"]:focus-visible {
+	outline: 2px solid #1a73e8;
+	outline-offset: 2px;
+}
+.keep-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	cursor: pointer;
 }
 .tab-row-actions {
 	display: flex;
